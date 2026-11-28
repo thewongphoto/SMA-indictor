@@ -8,7 +8,8 @@ from .theme import ACCENT, ACCENT_TINT, ON_ACCENT, BG, SURFACE, CONTROL, MUTED, 
 from .widgets import (SecurityIdentityButton, RuleSwitch, PreferenceReveal, IconButton, SavedSecurityGroup, Pill,
                       LinesToggle, SavedLineRow, ChangeValue)
 from kivy.uix.anchorlayout import AnchorLayout
-from .watchlist import watchlist, line_state
+from .watchlist import line_state
+from .line_names import sma_label
 from kivy.clock import Clock
 from kivy.graphics import Line, Rectangle
 from .appearance import Color
@@ -200,9 +201,10 @@ class Experience(HistoryUI):
             self.timeline_selector.width = max(self.timeline_strip.width, count*dp(44) + (count-1)*dp(4))
         self.timeline_strip.bind(width=fit_ranges)
         self.timeline_selector.bind(children=fit_ranges)
-        # Signals per year: the same validated target as the builder, plus the primary action.
+        # The charts card uses the same validated target as the builder.
         self.detail_signals = Panel()
-        self.detail_signals.add_widget(WrappedLabel(text='SIGNALS PER YEAR', color=MUTED, bold=True, font_size=sp(12)))
+        self.detail_signals.add_widget(WrappedLabel(text='New target signals per year', color=MUTED,
+                                                    bold=True, font_size=sp(12)))
         chips = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(6))
         self.detail_frequency_buttons = {}
         for value in (4, 6, 12, 'Custom'):
@@ -630,14 +632,13 @@ class Experience(HistoryUI):
         self.refresh()
         self.sync_notification_schedule()
 
-    def populate_home(self, panel):
+    def populate_home(self, panel, cards, colors):
         from .app import WrappedLabel, LabButton
         from .widgets import LegendSymbol
         from .palette import line_color
         panel.clear_widgets()
         panel.padding=0
         panel._panel_color.rgba=BG
-        cards = watchlist(self.model)
         below = sum(card['below'] for card in cards)
         above = sum(state == 'Above' for card in cards for state in card['states'].values())
         self.home_summary_caption.text = f'Saved SMAs · {above} above line' if cards else ''
@@ -702,7 +703,7 @@ class Experience(HistoryUI):
                 row=BoxLayout(size_hint_y=None,height=dp(64),spacing=dp(8))
                 view=SavedLineRow(line.custom_name or f'SMA ({line.period} days)',
                     f'{line.target_frequency} signals / year · Alert '+('on' if line.push_enabled else 'off'),
-                    line_color(self.model.store.line_color_index(line)),
+                    line_color(colors[line.id]),
                     pos_hint={'center_y':.5})
                 view.bind(height=lambda widget,height,row=row:setattr(row,'height',max(dp(56),height)))
                 view.bind(on_release=lambda _,line=line:self.on_view_saved(line))
@@ -753,7 +754,12 @@ class Experience(HistoryUI):
         for line in lines:
             row=BoxLayout(size_hint_y=None,height=dp(76),spacing=dp(6))
             row.add_widget(LegendSymbol(line_color(self.model.store.line_color_index(line)),pos_hint={'center_y':.5}))
-            name=WrappedLabel(text=f'{line.display_name}\n{line.target_frequency} signals / year'+(f'\nCalculated from {line.history_label}' if line.history_start else ''),pos_hint={'center_y':.5})
+            detail = f'{line.target_frequency} signals/year'
+            if line.custom_name:
+                detail = f'{sma_label(line.period)} · {detail}'
+            name = WrappedLabel(text=f'{line.display_name}\n{detail}' +
+                                (f'\nCalculated from {line.history_label}' if line.history_start else ''),
+                                pos_hint={'center_y': .5})
             row.add_widget(name)
             edit=LabButton(text='Edit',size_hint_x=None,width=dp(48),pos_hint={'center_y':.5})
             def edit_line(_,line=line):

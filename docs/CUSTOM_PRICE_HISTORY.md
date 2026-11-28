@@ -16,7 +16,8 @@ starts with alerts on.”**
 3. Calculate explicitly. Neither changing a preset nor editing dates fetches
    prices or starts optimization. The picker reuses already downloaded history.
 4. To refine a result, use the same row on Charts. The earlier result stays
-   visible and dimmed; Save is disabled until Recalculate matches the new dates.
+   visible and Save is disabled until Recalculate matches the new dates.
+   Android keeps the strokes opaque; the iPhone web app dims the earlier result.
 5. If that result came from a saved line, choose Update this line or Save as a
    new line. Update retains its ID, name, colour, visibility and alert choices.
    New keeps both and turns on the new line's phone and three signal switches.
@@ -26,7 +27,7 @@ Presets become exact dates, including their final downloaded close. They are
 frozen when saved. All available remains the default and adds no date tag.
 Custom lines show a neutral year tag on Home, scoped fallback names, full dates
 in Saved lines and Alerts, scoped status/notification text and a labelled chart
-bracket with unused prices dimmed. Chart range chips and investment horizons
+bracket. The iPhone web app also dims unused prices. Chart range chips and investment horizons
 still control their own views; they do not change calculation dates.
 
 ## Calculation and compatibility

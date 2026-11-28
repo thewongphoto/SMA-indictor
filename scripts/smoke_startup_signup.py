@@ -12,11 +12,12 @@ if __name__ == '__main__' and len(sys.argv) == 1:
 
 import json
 from threading import Event
+from time import monotonic
 from unittest.mock import patch
 # Match the real entry point: configure/create Kivy through app.py before any
 # test imports Window. Resizing an already-created SDL surface during build
 # makes first-frame readbacks invalid under the offscreen software backend.
-from sma_analyzer.app import AnalyzerScreen
+from sma_analyzer.app import AnalyzerScreen, SMAStockAnalyzerApp
 from kivy.core.window import Window
 from kivy.clock import Clock
 from scripts.smoke_mobile_yahoo_ui import MobileYahooSmoke, temporary
@@ -34,6 +35,7 @@ class StartupSignupSmoke(MobileYahooSmoke):
         self.market_gate, self.market_entered = Event(), Event()
         self.capability_result = True
         self.first_frame = None
+        self.native_presplash_dismissed = False
         self.patches = [
             patch.dict(os.environ, {'SMA_CONTACT_BASE_URL': '' if self.scenario == 'disabled' else 'https://fixture.example'}),
             patch('sma_analyzer.contact.capabilities', side_effect=self.capabilities),
@@ -51,6 +53,20 @@ class StartupSignupSmoke(MobileYahooSmoke):
         Window.bind(on_flip=self.observe_first_frame)
         return root
 
+    def on_start(self):
+        super().on_start()
+        # Use the real window/clock handoff with a stand-in for the JNI call.
+        with patch('sma_analyzer.app.platform', 'android'):
+            SMAStockAnalyzerApp.on_start(self)
+
+    _after_first_flip = SMAStockAnalyzerApp._after_first_flip
+
+    def _dismiss_android_presplash(self, _dt):
+        assert self.first_frame is not None
+        assert not self.native_presplash_dismissed
+        assert monotonic() - self.first_frame_at < 1, 'Android presplash waited after the first render'
+        self.native_presplash_dismissed = True
+
     def hold_market(self):
         self.market_entered.set()
         assert self.market_gate.wait(60), 'Fixture market gate was not released'
@@ -63,6 +79,7 @@ class StartupSignupSmoke(MobileYahooSmoke):
 
     def observe_first_frame(self, *_):
         if self.first_frame is not None: return
+        self.first_frame_at = monotonic()
         popup = getattr(self.screen, 'welcome_popup', None)
         self.first_frame = dict(welcome_open=bool(popup and popup._is_open),
                                 welcome_alpha=popup._anim_alpha if popup else None,
@@ -75,7 +92,7 @@ class StartupSignupSmoke(MobileYahooSmoke):
 
     def steps(self):
         ui = self.screen
-        yield lambda: self.first_frame is not None
+        yield lambda: self.native_presplash_dismissed
         if self.scenario == 'disabled':
             assert not self.first_frame['welcome_open']
             assert not hasattr(ui, 'contact_editor')

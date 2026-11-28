@@ -1,42 +1,61 @@
 """Cached-only watchlist summaries; never request data or retune a saved line."""
+from collections import defaultdict
 import math
-from .engine import simple_moving_average
+
+from .market_data import PreviewMarketDataProvider
+
 
 def line_state(prices, period):
-    if len(prices) < period or not prices or prices[-1] is None:
+    window = prices[-period:]
+    if len(window) < period or any(price is None or not math.isfinite(price) for price in window):
         return 'Unknown'
-    value = simple_moving_average(prices, period)[-1]
-    if value is None or not math.isfinite(prices[-1]):
-        return 'Unknown'
-    return 'Above' if prices[-1] > value else 'Below' if prices[-1] < value else 'On line'
+    value = math.fsum(window) / period
+    return 'Above' if window[-1] > value else 'Below' if window[-1] < value else 'On line'
 
-def watchlist(model):
+
+def watchlist(model, library=None, snapshots=None):
+    # The legacy web worker uses the same summaries without a UI snapshot.
+    if library is None:
+        library = model.library_lines()
+    if snapshots is None:
+        snapshots = {}
+    by_counter = defaultdict(list)
+    for line in library:
+        by_counter[line.counter].append(line)
+    provider = model.data_provider
+    live = hasattr(provider, 'watchlist_prices')
+    versions = provider.cache.history_versions() if by_counter and live else {}
+    current = {}
     cards = []
-    library = model.library_lines()
-    for counter in {line.counter for line in library}:
-        security = model.security(counter)
-        lines = [line for line in library if line.counter == counter]
-        provider = model.data_provider
-        try:
-            if hasattr(provider, '_dataset'):
-                data = provider._dataset(security)
-            elif getattr(provider, 'is_simulated', True) is True:
-                # Construct local fixtures without invoking a provider retrieval.
-                from .market_data import PreviewMarketDataProvider
-                data = PreviewMarketDataProvider().historical_data(security, lines[0].scenario)
-            else:
-                data = None
-        except (ValueError, RuntimeError):
-            data = None
-        prices = data.prices if data else ()
+    for counter, lines in by_counter.items():
+        count = max(2, max(line.period for line in lines))
+        scenario = lines[0].scenario
+        key = (provider, counter, scenario, count, versions.get(counter))
+        if key in snapshots:
+            security, prices, date, currency = snapshots[key]
+        else:
+            security = model.security(counter)
+            prices, date, currency = (), '', ''
+            try:
+                if live and counter in versions:
+                    prices, date = provider.watchlist_prices(security, count)
+                    currency = security.currency if prices else ''
+                elif getattr(provider, 'is_simulated', True):
+                    data = PreviewMarketDataProvider().historical_data(security, scenario)
+                    prices = data.prices[-count:]
+                    dates = data.dates
+                    date = dates[-1] if dates else ''
+                    currency = getattr(data, 'currency', '')
+            except (ValueError, RuntimeError):
+                pass
+        current[key] = (security, prices, date, currency)
         states = {line.id: line_state(prices, line.period) for line in lines}
-        below = sum(value == 'Below' for value in states.values())
-        last = prices[-1] if prices and prices[-1] is not None else None
+        last = prices[-1] if prices else None
         previous = prices[-2] if len(prices) > 1 else None
-        change = (last/previous-1)*100 if last is not None and previous else None
+        change = (last / previous - 1) * 100 if last is not None and previous else None
         cards.append(dict(counter=counter, security=security, lines=lines, states=states,
-                          below=below, price=last, change=change,
-                          currency=getattr(data, 'currency', ''),
-                          date=data.dates[-1] if data and data.dates else '',
-                          stale=bool(getattr(data, 'stale', False))))
+                          below=sum(value == 'Below' for value in states.values()), price=last, change=change,
+                          date=date, currency=currency, stale=False))
+    snapshots.clear()
+    snapshots.update(current)
     return sorted(cards, key=lambda card: (not card['below'], card['security'].name.casefold()))

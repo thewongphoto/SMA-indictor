@@ -17,13 +17,38 @@ from .axis import date_ticks
 from .line_names import sma_label
 from .palette import line_color as palette_color
 
-from .theme import MUTED, PRICE, BG
+from .theme import MUTED, PRICE
 PRICE_COLOR = PRICE
 ACTIVE_COLOR = (1.0, 0.74, 0.36, 1)
 SAVED_COLORS = ((0.59, 0.64, 1, 1), (1, 0.49, 0.62, 1), (0.42, 0.76, 1, 1))
 
 START_COLOR = (0.22, 0.94, 0.43, 1)
 END_COLOR = (1, 0.28, 0.32, 1)
+
+
+def draw_open_series(values, indices, point, thickness):
+    """Draw each finite run without overflowing Kivy's 16-bit line indices."""
+    points = []
+
+    def draw_run():
+        if len(points) >= 4:
+            Line(points=points, width=thickness, close=False)
+        elif points:
+            x, y = points
+            Ellipse(pos=(x - thickness, y - thickness), size=(2 * thickness, 2 * thickness))
+
+    for index in indices:
+        value = values[index]
+        if value is None or not math.isfinite(value):
+            draw_run()
+            points = []
+            continue
+        points.extend(point(index, value))
+        if len(points) == 2 * 512:
+            draw_run()
+            # Share a segment so the joins remain continuous between batches.
+            points = points[-4:]
+    draw_run()
 
 
 def draw_plus(x, y, radius, color):
@@ -342,18 +367,9 @@ class PriceChart(Widget):
             PopMatrix()
 
             def draw_series(values, color, thickness):
-                points = []
                 Color(*color)
-                for index in range(max(0,math.floor(start)), min(math.ceil(end)+1, len(values))):
-                    value = values[index]
-                    if value is None or not math.isfinite(value):
-                        if len(points) >= 4:
-                            Line(points=points, width=thickness)
-                        points = []
-                    else:
-                        points.extend(point(index, value))
-                if len(points) >= 4:
-                    Line(points=points, width=thickness)
+                indices = range(max(0, math.floor(start)), min(math.ceil(end) + 1, len(values)))
+                draw_open_series(values, indices, point, thickness)
 
             StencilPush()
             Rectangle(pos=(left,bottom),size=(width,height))
@@ -371,8 +387,6 @@ class PriceChart(Widget):
                 from bisect import bisect_left,bisect_right
                 a=bisect_left(self.dates,self.history_window[0]);b=bisect_right(self.dates,self.history_window[1])-1
                 ax=max(left,min(left+width,point(a,low)[0]));bx=max(left,min(left+width,point(b,low)[0]))
-                Color(*BG[:3],.72)
-                Rectangle(pos=(left,bottom),size=(ax-left,height));Rectangle(pos=(bx,bottom),size=(left+width-bx,height))
                 Color(*MUTED)
                 Line(points=[ax,bottom+height-dp(6),bx,bottom+height-dp(6)],width=dp(1))
                 Line(points=[ax,bottom+height-dp(11),ax,bottom+height-dp(6),bx,bottom+height-dp(6),bx,bottom+height-dp(11)],width=dp(.7))

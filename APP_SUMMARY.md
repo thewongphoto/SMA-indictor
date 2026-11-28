@@ -1,6 +1,6 @@
 # Current app behaviour and calculation rules
 
-Current Android/desktop source: **0.20.0**; iPhone web: **0.20.0**. Native iPhone
+Current Android/desktop source: **0.20.1**; iPhone web: **0.20.0**. Native iPhone
 releases are paused; [the Vercel/PWA app supports local Python and configurable Web Push](docs/PRIVATE_IPHONE_INSTALLATION.md).
 This document describes the current app, including its material limitations.
 
@@ -89,19 +89,28 @@ windows may require more. The proposal's two-year placeholder is not a new rule.
 The selected SMA is drawn across the complete downloaded history. Chart zoom,
 investment horizon and future daily alerts remain independent of training dates.
 
-Changing a window retains the earlier result, dims it, disables Save and asks for
-Recalculate. It makes no request/calculation until submitted. Saving a recalculated
+Changing a window retains the earlier result, disables Save and asks for
+Recalculate. Android keeps the chart strokes opaque and the iPhone web app
+dims the earlier result. The date edit makes no request/calculation until submitted. Saving a recalculated
 saved line asks Update this line or Save as a new line. Update preserves ID, name,
 colour, visibility and alert choices. New keeps the original and starts the new
 line's phone/type switches on; master switches and OS permissions still apply.
 
 Custom lines carry neutral year tags on Home, year-qualified fallback names,
 full dates in Saved lines/Alerts and scoped notification labels. Default lines
-gain no tags. The detail chart dims prices outside the calculation window and
-labels its bracket. Scoped identities persist through restart, archive/restore,
+gain no tags. The detail chart labels the calculation bracket. The iPhone web
+app also dims prices outside it. Scoped identities persist through restart, archive/restore,
 browser backup and notification sync. Existing SQLite rows are migrated without
 changing their IDs or preferences; default alert deduplication keys are unchanged.
 See [feature contract and review](docs/CUSTOM_PRICE_HISTORY.md).
+
+Android draws long series in overlapping open batches to fit Kivy's line index
+limits. The last downloaded trading day is drawn, and touch inspection uses the
+original daily closes and SMA. Home reuses the latest cached window needed for
+each saved period, without rereading all prices when returning to the tab.
+New SMA previews account for the actual colours of visible and hidden saved
+lines. Saving keeps that colour. The Charts Saved lines list identifies each
+line's target and shows its numerical period below a custom name.
 
 ```mermaid
 flowchart TD

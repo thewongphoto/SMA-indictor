@@ -1,35 +1,55 @@
 """Native controls for the shared frozen history-window contract."""
+import math
+
 from kivy.uix.widget import Widget
 from kivy.uix.boxlayout import BoxLayout
 from kivy.metrics import dp,sp
 from kivy.graphics import Line,Rectangle
 from .appearance import Color
+from .chart import draw_open_series
 from .theme import BG,PRICE,ACCENT,CONTROL,TEXT,MUTED
 from .history_window import label,preset,validate,bounds
 
 class HistoryMini(Widget):
-    def __init__(self,data,**kw):
-        super().__init__(size_hint_y=None,height=dp(64),**kw)
-        self.data=data;self.window=('','');self.bind(pos=self.draw,size=self.draw)
-    def draw(self,*_):
-        import math
-        self.canvas.clear();prices=self.data.prices;good=[v for v in prices if v is not None and math.isfinite(v)]
-        if not good:return
-        low,high=min(good),max(good);points=[]
+    def __init__(self, data, **kwargs):
+        super().__init__(size_hint_y=None, height=dp(64), **kwargs)
+        self.data = data
+        self.window = ('', '')
+        good = [value for value in data.prices if value is not None and math.isfinite(value)]
+        self.limits = (min(good), max(good)) if good else None
+        self.bind(pos=self.draw, size=self.draw)
+
+    def draw(self, *_):
+        self.canvas.clear()
+        if self.limits is None:
+            return
+        prices = self.data.prices
+        low, high = self.limits
+        # Leave a few pixels at the edges so the last close isn't clipped.
+        inset = dp(2)
+        width = self.width - 2 * inset
+        height = self.height - 2 * inset
+
+        def point(index, price):
+            return (self.x + inset + index * width / max(1, len(prices) - 1),
+                    self.y + inset + (price - low) * height / max(.01, high - low))
+
         with self.canvas:
             Color(*PRICE)
-            for i,p in enumerate(prices):
-                if p is None or not math.isfinite(p):
-                    if len(points)>3:Line(points=points,width=dp(1))
-                    points=[];continue
-                points.extend((self.x+i/max(1,len(prices)-1)*self.width,self.y+(p-low)/max(.01,high-low)*self.height))
-            if len(points)>3:Line(points=points,width=dp(1))
-            try:left,right=bounds(self.data.dates,*self.window)
-            except ValueError:return
-            Color(*BG[:3],.8)
-            x=self.x+left/max(1,len(prices)-1)*self.width
-            r=self.x+right/max(1,len(prices)-1)*self.width
-            Rectangle(pos=self.pos,size=(x-self.x,self.height));Rectangle(pos=(r,self.y),size=(self.right-r,self.height))
+            draw_open_series(prices, range(len(prices)), point, dp(1.2))
+            if self.window == ('', ''):
+                return
+            try:
+                left, right = bounds(self.data.dates, *self.window)
+            except ValueError:
+                return
+            Color(*BG[:3], .8)
+            if left:
+                x, _ = point(left, low)
+                Rectangle(pos=self.pos, size=(x - self.x, self.height))
+            if right < len(prices) - 1:
+                x, _ = point(right, low)
+                Rectangle(pos=(x, self.y), size=(self.right - x, self.height))
 
 class HistoryUI:
     def build_history_controls(self):
@@ -54,12 +74,11 @@ class HistoryUI:
         for button in (self.price_history_button,self.detail_history_button):
             button.text=text;button.color=ACCENT if start else TEXT;button.disabled=self.busy or not data.dates
         stale=model.history_stale
-        self.chart.opacity=.5 if stale else 1
         self.save_button.disabled=self.busy or model.result is None or stale
         result=model.result
         self.chart.history_window=(result.history_start,result.history_end) if result else ('','')
         self.chart.redraw()
-        self.history_chart_caption.text=(f'Calculated from {label(result.history_start,result.history_end)} · dimmed prices were not used'
+        self.history_chart_caption.text=(f'Calculated from {label(result.history_start,result.history_end)}'
             if result and result.history_start else '')
         if stale:
             self.detail_summary.text='The period has changed'

@@ -95,7 +95,8 @@ class ColorLogoSmoke(MotionSmoke):
         archived=next(line for line in ui.model.store.recent_unsaved() if line.period==saved.period)
         ui.restore_unsaved(archived)
         yield lambda:ui.history_popup.parent is None
-        assert line_color(ui.model.store.color_index(saved.counter,saved.scenario,saved.period))==COLOR_CHOICES[10]
+        restored = ui.model.current_saved_line()
+        assert line_color(ui.model.store.line_color_index(restored))==COLOR_CHOICES[10]
         self.checked("selected colour survives the actual unsave/restore UI")
 
         ui.show_search()

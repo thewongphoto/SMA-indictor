@@ -1,6 +1,7 @@
 """Small parameterized SQLite store. No service, ORM, or global connection."""
 from dataclasses import dataclass, asdict
 from contextlib import closing, contextmanager
+from itertools import count
 from pathlib import Path
 import sqlite3
 import json
@@ -9,7 +10,7 @@ from .notifications import NotificationSettings, validate_email
 
 from .settings import DATA_VERSION
 from .line_names import normalize_name, sma_label
-from .palette import COLOR_CHOICES
+from .palette import COLOR_CHOICES, line_color
 
 
 @dataclass(frozen=True)
@@ -178,26 +179,66 @@ class LineStore:
 
     def save(self, counter, scenario, period, target, history_start='', history_end=''):
         from .history_window import window_dates
-        start,end=window_dates(history_start,history_end)
+        start, end = window_dates(history_start, history_end)
+        key = (counter, scenario, period, target, DATA_VERSION, start, end)
         with self._connect() as db:
-            self._allocate_color(db,counter,scenario,period)
-            old=db.execute("SELECT custom_name,push_enabled,"+",".join(ALERT_COLUMNS)+",line_color FROM unsaved_lines WHERE counter=? AND scenario=? AND period=? AND target_frequency=? AND data_version=? AND history_start=? AND history_end=?",
-                (counter,scenario,period,target,DATA_VERSION,start,end)).fetchone()
-            color=self.color_index(counter,scenario,period) if not start else self._next_line_color(db,counter,scenario)
-            values=old or ("",1,1,1,1,color if start else None)
+            db.execute("BEGIN IMMEDIATE")
+            self._allocate_color(db, counter, scenario, period)
+            old = self._archived_line_settings(db, key)
+            if old is None:
+                base = self._legacy_color_index(db, counter, scenario, period)
+                color = self._new_line_color(db, counter, scenario, base)
+                # Simple legacy allocations can stay implicit. A distinct new
+                # colour is saved on the line, independent of other periods.
+                values = ("", 1, 1, 1, 1, color if start or color != base else None)
+            else:
+                values = old
             db.execute("INSERT INTO saved_lines(counter,scenario,period,target_frequency,data_version,history_start,history_end,custom_name,push_enabled,alert_buy,alert_monitor,alert_start,line_color) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(counter,scenario,period,target_frequency,data_version,history_start,history_end) DO NOTHING",
-                (counter,scenario,period,target,DATA_VERSION,start,end,*values))
+                (*key, *values))
             db.execute("DELETE FROM unsaved_lines WHERE counter=? AND scenario=? AND period=? AND target_frequency=? AND data_version=? AND history_start=? AND history_end=?",
-                (counter,scenario,period,target,DATA_VERSION,start,end))
+                key)
 
     @staticmethod
-    def _next_line_color(db,counter,scenario):
-        existing=[r[0] for r in db.execute("SELECT color_index FROM sma_colors WHERE counter=? AND scenario=?",(counter,scenario))]
-        existing += [r[0] for r in db.execute("SELECT line_color FROM saved_lines WHERE counter=? AND scenario=? AND line_color>=0",(counter,scenario))]
-        return max(existing,default=-1)+1
+    def _archived_line_settings(db, key):
+        return db.execute("SELECT custom_name,push_enabled," + ",".join(ALERT_COLUMNS) +
+                          ",line_color FROM unsaved_lines WHERE counter=? AND scenario=? AND period=? "
+                          "AND target_frequency=? AND data_version=? AND history_start=? AND history_end=?", key).fetchone()
+
+    @staticmethod
+    def _new_line_color(db, counter, scenario, preferred):
+        rows = db.execute("""SELECT COALESCE(line.line_color, -colors.custom_color-1, colors.color_index)
+            FROM saved_lines AS line LEFT JOIN sma_colors AS colors USING (counter, scenario, period)
+            WHERE line.counter=? AND line.scenario=? AND line.data_version=?""",
+            (counter, scenario, DATA_VERSION))
+        used = {line_color(index) for (index,) in rows}
+        # Compare actual colours. A custom index can draw the same RGB as an
+        # automatic one, and hidden lines still reserve their colours.
+        if line_color(preferred) not in used:
+            return preferred
+        return next(index for index in count() if line_color(index) not in used)
+
+    def preview_color_index(self, counter, scenario, period, target, start, end):
+        with self._connect() as db:
+            preferred = self._legacy_color_index(db, counter, scenario, period)
+            old = self._archived_line_settings(db, (counter, scenario, period, target, DATA_VERSION, start, end))
+            if old is not None:
+                return old[-1] if old[-1] is not None else preferred
+            return self._new_line_color(db, counter, scenario, preferred)
 
     def line_color_index(self,line):
         return line.line_color if line.line_color is not None else self.color_index(line.counter,line.scenario,line.period)
+
+    def line_color_indices(self, lines):
+        """Resolve swatches in one read when rebuilding the library."""
+        indices = {line.id: line.line_color for line in lines}
+        if None in indices.values():
+            with self._connect() as db:
+                legacy = {(counter, scenario, period): index for counter, scenario, period, index in db.execute(
+                    "SELECT counter,scenario,period,COALESCE(-custom_color-1,color_index) FROM sma_colors")}
+            for line in lines:
+                if line.line_color is None:
+                    indices[line.id] = legacy[line.counter, line.scenario, line.period]
+        return indices
 
     def update_analysis(self,line_id,period,target,start='',end=''):
         from .history_window import window_dates
@@ -276,14 +317,18 @@ class LineStore:
                            (counter,scenario,period,index))
         return index
 
+    @staticmethod
+    def _legacy_color_index(db, counter, scenario, period):
+        row = db.execute("SELECT COALESCE(-custom_color-1,color_index) FROM sma_colors "
+                         "WHERE counter=? AND scenario=? AND period=?", (counter, scenario, period)).fetchone()
+        if row:
+            return row[0]
+        return db.execute("SELECT COALESCE(MAX(color_index),-1)+1 FROM sma_colors "
+                          "WHERE counter=? AND scenario=?", (counter, scenario)).fetchone()[0]
+
     def color_index(self,counter,scenario,period):
         with self._connect() as connection:
-            row = connection.execute("SELECT color_index,custom_color FROM sma_colors WHERE counter=? AND scenario=? AND period=?",
-                                     (counter,scenario,period)).fetchone()
-            if row:
-                return -row[1]-1 if row[1] is not None else row[0]
-            return connection.execute("SELECT COALESCE(MAX(color_index),-1)+1 FROM sma_colors "
-                                      "WHERE counter=? AND scenario=?", (counter,scenario)).fetchone()[0]
+            return self._legacy_color_index(connection, counter, scenario, period)
 
     def set_color(self,line_id,choice):
         if isinstance(choice,bool) or not isinstance(choice,int) or not 0<=choice<len(COLOR_CHOICES):

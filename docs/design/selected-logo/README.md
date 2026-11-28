@@ -24,6 +24,7 @@ a screenshot of an installed phone. Install a successful current Android build t
 see the new launcher icon. Keep the installed app and its signing identity when
 upgrading so saved SMAs/cache remain intact.
 
-The Android presplash and iOS launch storyboard use this same master instead
-of the default Kivy brand. The calculation overlay draws these exact paths
-from left to right; [see the animated UI preview](../ui-0.13.2/README.md).
+The Android presplash [uses the master in a portrait with the app name and
+tagline](../../../android/crosspoints-presplash.png). The retained native iOS
+launch storyboard uses the square master. The calculation overlay draws the
+paths from left to right. [See the animated UI preview](../ui-0.13.2/README.md).

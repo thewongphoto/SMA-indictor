@@ -8,7 +8,8 @@ from unittest import TestCase, skipUnless
 import zlib
 
 from scripts.prepare_android_icons import (BACKGROUND, BRIGHT_THRESHOLD, FOREGROUND,
-    LAYER_SIZE, MASTER, NAVY, ROOT, SAFE_RADIUS, prepare_android_icons)
+    LAYER_SIZE, MASTER, NAVY, PRESPLASH, PRESPLASH_NAVY, ROOT, SAFE_RADIUS, prepare_android_icons,
+    prepare_android_presplash)
 
 
 def rgb_png(path):
@@ -82,10 +83,17 @@ class AndroidAppIconTests(TestCase):
         self.assertEqual(app["icon.filename"], "sma_analyzer/assets/app-icon.png")
         self.assertEqual(app["icon.adaptive_foreground.filename"], "sma_analyzer/assets/" + FOREGROUND)
         self.assertEqual(app["icon.adaptive_background.filename"], "sma_analyzer/assets/" + BACKGROUND)
-        self.assertEqual(app["presplash.filename"], app["icon.filename"])
-        self.assertEqual(app["android.presplash_color"], "#131f31")
-        for name in ("icon.filename", "icon.adaptive_foreground.filename", "icon.adaptive_background.filename"):
+        self.assertEqual(ROOT / app["presplash.filename"], PRESPLASH)
+        self.assertEqual(app["android.presplash_color"], "#%02x%02x%02x" % PRESPLASH_NAVY)
+        for name in ("icon.filename", "icon.adaptive_foreground.filename", "icon.adaptive_background.filename",
+                     "presplash.filename"):
             self.assertTrue((ROOT / app[name]).is_file(), name)
+
+    @skipUnless(importlib.util.find_spec("PIL"), "Pillow is needed to render the portrait")
+    def test_committed_presplash_matches_approved_logo_and_product_text_export(self):
+        with TemporaryDirectory() as directory:
+            exported = prepare_android_presplash(Path(directory) / "presplash.png")
+            self.assert_same_png_image(exported, PRESPLASH)
 
     def test_committed_legacy_and_adaptive_icons_are_opaque_and_mask_safe(self):
         width, height, channels, pixels = rgb_png(MASTER)

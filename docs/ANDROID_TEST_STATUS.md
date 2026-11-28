@@ -1,9 +1,42 @@
 # Validation and build status
 
-Current source: **0.20.0**. The matching Android build tag is **apk-v0.20.0**.
+Current source: **0.20.1**. The matching Android build tag is **apk-v0.20.1**.
 Native build completion must be checked in
 [GitHub Actions](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml).
 A published tag or uploaded diagnostic ZIP alone does not prove an APK exists.
+
+Android 0.20.1 passed 371 Python tests (two optional desktop skips), all 12
+Android workflow UI gates, and the separate Yahoo transport UI fixture on
+Linux with the release Python/Kivy toolchain.
+The chart regression checks rendered pixels, not just the series arrays. It
+covers the open QQQ preview, D05.SI Max strokes and exact touch inspection, plus
+the VOO date change, fourth-line colour and named/default row details. A separate
+read using the Android Yahoo JSON adapter retrieved QQQ (6,974 sessions), D05.SI
+(6,813) and VOO (4,080), all through 27 November 2026. Host rendering and touch
+checks also passed with those downloaded prices. The browser review used the
+0.20.0 production web build in Chromium and WebKit. All 37 JavaScript tests
+passed. See [the platform review](PLATFORM_RELEASES.md#android-0201-chart-and-home-review).
+
+The Home profile used a 440×920 Kivy window, X11 software GL, 28 securities,
+112 saved lines and 7,600 adjusted sessions per security. It replayed three
+repetitions of a swipe, a swipe interrupted by the connection reply, disclosure,
+and the transition back from Settings. The synchronous reply handler fell from
+a median 9.12 s to 8.8 ms. The return-to-Home handler fell from 9.46 s to 7.0 ms.
+The longest measured frame gap during a swipe with a reply fell from 12.58 s to
+118 ms. Without a reply, the 95th-percentile swipe gap stayed around 103 ms
+under software GL. The longest disclosure gap was 320 ms before and 265 ms
+after. These frames are sensitive to the software renderer and other host work.
+
+Of 51.3 s spent across six profiled refreshes, 23.6 s went to watchlist history
+reads and SMA work. Rebuilding both libraries accounted for most of the rest.
+Home now takes the latest cached windows, keys them
+by history revision, and retains the rendered cards on an unchanged refresh.
+Disclosure retains label textures and animates only the visible list.
+
+Physical-phone checks for 0.20.1 are outstanding. Follow the [release checklist](ANDROID_RELEASE_CHECKLIST.md#physical-phone-checks)
+for upgrade retention, cold startup, watchlist motion, chart/date entry gestures,
+and OS alert and scheduling behaviour. Host fixture timing and package policy
+verification do not measure performance on an Android phone.
 
 Crosspoints 0.20.0 changes the display name on Android and iPhone web. It retains
 package/signing identity, device storage and notification identities. The affected

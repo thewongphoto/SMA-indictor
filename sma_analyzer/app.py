@@ -53,6 +53,7 @@ from .widgets import (TimelineSelector, RoundedSelector, LegendItem, LegendSymbo
                       SecurityIdentity, SecurityIdentityButton, SavedSecurityGroup)
 from .widgets import PreferenceReveal, ColorOption, ChipSelector, ShareBar
 from .theme import SUNKEN, SECONDARY_BAR, BORDER, SURFACE as SURFACE_PANEL
+from .watchlist import watchlist
 from .backtest_text import backtest_span, gain_phrase
 from .notifications import evaluate_eod, evaluate_dataset_eod, deliver_alerts, AndroidNotifier, Alert
 from .android_window import AndroidWindow
@@ -243,6 +244,8 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         self._page_stack = ["library"]
         self._result_origin = "parameters"
         self.expanded_saved_securities = set()
+        self._watchlist_prices = {}
+        self._rendered_home = self._rendered_saved = None
         self.page_settings_buttons = {}
         self.page_titles = {}
         self.builder_selected = False
@@ -829,8 +832,6 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         self.optimal_actions.pos_hint = {"center_y": 0.5}
         # BoxLayout.minimum_height adds vertically only in vertical orientation.
         self.chart.height = dp(max(245, min(320, self.scroll.width * 0.33)))
-        if hasattr(self,"saved_rows"):
-            self._refresh_saved()
 
     def message(self, text, error=False, quiet=False):
         text = display_text(text)
@@ -1300,8 +1301,8 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                 self.line_name_row.add_widget(button)
             elif not saved and button.parent is not None:
                 self.line_name_row.remove_widget(button)
-        self.card_values["period"].color = (saved_color(self.model.store.color_index(
-            data.counter,data.scenario,self.model.result.period)) if self.model.result else ACTIVE_COLOR)
+        self.card_values["period"].color = (saved_color(self.model.result_color_index())
+                                             if self.model.result else ACTIVE_COLOR)
         self._set_busy(self.busy)
         self.save_button.selected = self.model.current_saved_line() is not None
         self.optimal_caption.text = ("SAVED SMA" if self.model.viewing_saved else
@@ -1330,32 +1331,41 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.plot_subtitle.text = f"{data.currency} adjusted daily close\nDividends and splits included"
 
     def _refresh_saved(self):
-        self.saved_rows = self._populate_saved_panel(self.saved_panel, self.model.library_lines())
-        self.landing_saved_rows = self._populate_saved_panel(
-            self.landing_saved_panel, self.model.library_lines(), landing=True)
-        self.library_content.clear_widgets()
-        self.library_state = "populated" if self.model.library_lines() else "empty"
-        widgets = ([self.home_summary,self.landing_saved_panel] if self.library_state == "populated"
+        library = self.model.library_lines()
+        colors = self.model.store.line_color_indices(library)
+        data, result = self.model.dataset, self.model.result
+        active = (result.period, result.history_start, result.history_end) if result else None
+        saved_state = (library, colors, data.counter, data.scenario, len(data.prices), active, self.model.active_visible)
+        if saved_state != self._rendered_saved:
+            self.saved_rows = self._populate_saved_panel(library, colors)
+            self._rendered_saved = saved_state
+
+        cards = watchlist(self.model, library, self._watchlist_prices)
+        home_state = (cards, colors)
+        if home_state != self._rendered_home:
+            self.landing_saved_rows = self.populate_home(self.landing_saved_panel, cards, colors)
+            self._rendered_home = home_state
+        for security in self.landing_security_groups:
+            self._sync_saved_security(security)
+
+        self.library_state = "populated" if library else "empty"
+        widgets = ([self.home_summary, self.landing_saved_panel] if library
                    else [self.library_intro,self.library_archive_button])
-        if self.yahoo_enabled and self.library_state == "empty":
-            widgets = [self.library_intro, self.library_archive_button]
         if self.source_warning.text:
             widgets.insert(0, getattr(self, "source_warning_card", self.source_warning))
-        for widget in widgets:
-            self.library_content.add_widget(widget)
+        if self.library_content.children != widgets[::-1]:
+            self.library_content.clear_widgets()
+            for widget in widgets:
+                self.library_content.add_widget(widget)
 
-    def _populate_saved_panel(self, panel, saved, landing=False):
-        if landing and hasattr(self,"home_summary"):
-            return self.populate_home(panel)
+    def _populate_saved_panel(self, saved, colors):
+        panel = self.saved_panel
         panel.clear_widgets()
         header = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
         header.add_widget(WrappedLabel(text="02  /  SAVED SMA LINES", font_size=sp(11), bold=True, color=MUTED))
         history = IconButton(kind="history")
         history.bind(on_release=self.open_unsaved_history)
-        if landing:
-            self.landing_history_button = history
-        else:
-            self.history_button = history
+        self.history_button = history
         header.add_widget(history)
         panel.add_widget(header)
         rows = {}
@@ -1376,17 +1386,14 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                              padding=(dp(4),dp(4),dp(4),dp(6)))
             body.bind(minimum_height=body.setter("height"))
             for line in entries:
-                rows[line.id] = self._add_saved_row(body, line)
+                rows[line.id] = self._add_saved_row(body, line, colors[line.id])
             reveal=PreferenceReveal(body,detach_when_hidden=True)
             group.add_widget(reveal)
             reveal.show(security in self.expanded_saved_securities)
             panel.add_widget(group)
             buttons[security] = arrow
             groups[security] = dict(group=group, body=body, name=name, reveal=reveal)
-        if landing:
-            self.landing_security_buttons, self.landing_security_groups = buttons, groups
-        else:
-            self.saved_security_buttons, self.saved_security_groups = buttons, groups
+        self.saved_security_buttons, self.saved_security_groups = buttons, groups
         return rows
 
     def toggle_saved_security(self, security):
@@ -1394,15 +1401,21 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.expanded_saved_securities.remove(security)
         else:
             self.expanded_saved_securities.add(security)
-        expanded=security in self.expanded_saved_securities
-        for groups,buttons in ((self.saved_security_groups,self.saved_security_buttons),
-                              (self.landing_security_groups,self.landing_security_buttons)):
-            if security in groups:
-                groups[security]["group"].expanded=expanded
-                groups[security]["reveal"].show(expanded,animate=True)
+        self._sync_saved_security(security, animate=True)
+
+    def _sync_saved_security(self, security, animate=False):
+        expanded = security in self.expanded_saved_securities
+        for groups, buttons, visible in (
+            (self.saved_security_groups, self.saved_security_buttons, self.saved_sheet.is_open),
+            (self.landing_security_groups, self.landing_security_buttons, self.manager.current == "library"),
+        ):
+            entry = groups.get(security)
+            if entry is not None and entry["group"].expanded != expanded:
+                entry["group"].expanded = expanded
+                entry["reveal"].show(expanded, animate=animate and visible)
                 buttons[security].kind="up" if expanded else "down"
 
-    def _add_saved_row(self, panel, line):
+    def _add_saved_row(self, panel, line, color_index):
         label = f"{line.display_name}" + (f" · {sma_label(line.period)}" if line.custom_name else "") + f" · target {line.target_frequency}/yr"
         if line.history_start:label+=f"\nCalculated from {line.history_label}"
         if len(self.model.dataset.prices) >= 4 and line.period > maximum_sma_period(len(self.model.dataset.prices)):
@@ -1411,7 +1424,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         active = (self.model.result is not None and self.model.result.period == line.period
                   and (line.history_start,line.history_end)==(self.model.result.history_start,self.model.result.history_end)
                   and (line.counter, line.scenario) == (self.model.dataset.counter, self.model.dataset.scenario))
-        swatch = LegendSymbol(saved_color(self.model.store.line_color_index(line)))
+        swatch = LegendSymbol(saved_color(color_index))
         title.add_widget(swatch)
         title_label = Button(text=label, color=TEXT, font_size=sp(13), halign="left",
                              background_normal="", background_down="", background_color=(0,0,0,0))
@@ -2406,6 +2419,24 @@ class SMAStockAnalyzerApp(App):
     def _apply_window_metrics(self, metrics):
         Clock.schedule_once(lambda _: self.device_frame.apply_metrics(metrics) if not self.screen.closed else None, 0)
 
+    def on_start(self):
+        if platform == "android":
+            Window.bind(on_flip=self._after_first_flip)
+
+    def _after_first_flip(self, *_):
+        Window.unbind(on_flip=self._after_first_flip)
+        # on_flip dispatches before SDL swaps buffers. Dismiss on the next
+        # clock tick so the first Home or welcome frame is already presented.
+        Clock.schedule_once(self._dismiss_android_presplash, 0)
+
+    @staticmethod
+    def _dismiss_android_presplash(_):
+        try:
+            from android.loadingscreen import hide_loading_screen
+            hide_loading_screen()
+        except Exception:
+            logging.exception("Could not dismiss the Android presplash")
+
     def _on_keyboard(self, _window, key, *_):
         if key == 27 and hasattr(self, "screen"):
             return self.screen.handle_back()
@@ -2426,6 +2457,7 @@ class SMAStockAnalyzerApp(App):
             self.screen.sync_notification_schedule()
 
     def on_stop(self):
+        Window.unbind(on_flip=self._after_first_flip)
         Window.unbind(on_keyboard=self._on_keyboard)
         if hasattr(self, "window_adapter"):
             self.window_adapter.stop()

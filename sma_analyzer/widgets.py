@@ -154,7 +154,15 @@ class PreferenceReveal(StencilView):
         self.height=self.body.height*self.progress
         self.body.pos=(self.x,self.top-self.body.height+dp(10)*(1-self.progress))
         self.body.opacity=self.progress
-        self.disabled=self.progress<.999
+        if not self.detach_when_hidden:
+            self.disabled = self.progress < .999
+
+    def on_touch_down(self, touch):
+        if self.detach_when_hidden and self.progress < .999:
+            # Prevent a tap during disclosure without propagating disabled
+            # colours and rebuilding every label texture mid-animation.
+            return self.progress > 0 and self.collide_point(*touch.pos)
+        return super().on_touch_down(touch)
 
     def show(self,visible,animate=False):
         Animation.cancel_all(self,"progress")
@@ -289,19 +297,16 @@ class SavedSecurityGroup(BoxLayout):
     expanded=BooleanProperty(False)
     def __init__(self, expanded=False, **kwargs):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(8),
-                         padding=(dp(10),dp(6)), **kwargs)
+                         padding=(dp(10), dp(6)), **kwargs)
         self.expanded = expanded
-        self.bind(minimum_height=self.setter("height"), pos=self._paint_group, size=self._paint_group,
-                  expanded=self._paint_group)
+        with self.canvas.before:
+            Color(*theme.SURFACE)
+            self._background = RoundedRectangle(radius=[dp(12)])
+        self.bind(minimum_height=self.setter("height"), pos=self._paint_group, size=self._paint_group)
         self._paint_group()
 
     def _paint_group(self, *_):
-        self.canvas.before.clear()
-        with self.canvas.before:
-            from .theme import SURFACE, BORDER
-            Color(*SURFACE)
-            RoundedRectangle(pos=self.pos,size=self.size,radius=[dp(12)])
-            Color(*BORDER)
+        self._background.pos, self._background.size = self.pos, self.size
 
 
 class TimelineOption(SpinnerOption):
@@ -541,6 +546,9 @@ class LinesToggle(ButtonBehavior, BoxLayout):
         self.label.bind(texture_size=self._fit)
         self.add_widget(self.label)
         self.triangle = Widget(size_hint=(None, None), size=(dp(9), dp(6)), pos_hint={"center_y": .5})
+        with self.triangle.canvas:
+            Color(*theme.MUTED)
+            self._arrow = Triangle()
         self.triangle.bind(pos=self._paint, size=self._paint)
         self.add_widget(self.triangle)
         self.bind(kind=self._update)
@@ -562,13 +570,8 @@ class LinesToggle(ButtonBehavior, BoxLayout):
 
     def _paint(self, *_):
         t = self.triangle
-        t.canvas.clear()
-        with t.canvas:
-            Color(*theme.MUTED)
-            if self.kind == "up":
-                Triangle(points=[t.x, t.y, t.right, t.y, t.center_x, t.top])
-            else:
-                Triangle(points=[t.x, t.top, t.right, t.top, t.center_x, t.y])
+        base, tip = (t.y, t.top) if self.kind == "up" else (t.top, t.y)
+        self._arrow.points = [t.x, base, t.right, base, t.center_x, tip]
 
 
 class SavedLineRow(ButtonBehavior, BoxLayout):
@@ -579,7 +582,11 @@ class SavedLineRow(ButtonBehavior, BoxLayout):
         top = BoxLayout(size_hint_y=None, height=dp(24), spacing=dp(8))
         self.name_label = Label(text=name, bold=True, font_size=sp(15), color=theme.TEXT, size_hint_x=None,
                                 halign="left", valign="middle", shorten=True, shorten_from="right")
-        self.name_label.bind(texture_size=self._fit_name)
+        # Measure the title independently of its rendered texture. Toggling
+        # its constraints in a texture_size callback causes an update loop,
+        # especially while a collapsed row has its initial narrow width.
+        font = CoreLabel(font_name=self.name_label.font_name, font_size=self.name_label.font_size, bold=True)
+        self._natural_name_width = font.get_extents(name)[0] + dp(2)
         top.add_widget(self.name_label)
         self.swatch = LegendSymbol(color, pos_hint={"center_y": .5})
         top.add_widget(self.swatch)
@@ -590,6 +597,7 @@ class SavedLineRow(ButtonBehavior, BoxLayout):
         self.details_label.bind(size=lambda widget, size: setattr(widget, "text_size", size))
         self.add_widget(self.details_label)
         self.bind(width=self._fit_name)
+        self._fit_name()
 
     @property
     def text(self):
@@ -597,12 +605,8 @@ class SavedLineRow(ButtonBehavior, BoxLayout):
 
     def _fit_name(self, *_):
         limit = max(dp(40), self.width - dp(40))
-        self.name_label.text_size = (None, None)
-        self.name_label.texture_update()
-        natural = self.name_label.texture_size[0]
-        self.name_label.width = min(natural + dp(2), limit)
-        if natural > limit:
-            self.name_label.text_size = (limit, None)
+        self.name_label.width = min(self._natural_name_width, limit)
+        self.name_label.text_size = (self.name_label.width, None)
 
 
 class LegendSymbol(Widget):

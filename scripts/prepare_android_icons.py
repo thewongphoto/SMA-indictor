@@ -11,6 +11,9 @@ import math
 
 ROOT = Path(__file__).resolve().parents[1]
 MASTER = ROOT / "sma_analyzer/assets/app-icon.png"
+PRESPLASH = ROOT / "android/crosspoints-presplash.png"
+PRESPLASH_NAVY = (13, 26, 46)
+PRESPLASH_SIZE = (1080, 1920)
 FOREGROUND = "app-icon-adaptive.png"
 BACKGROUND = "app-icon-background.png"
 NAVY = (19, 31, 49)
@@ -64,6 +67,31 @@ def prepare_android_icons(master=MASTER, destination=None):
     return destination / FOREGROUND, destination / BACKGROUND
 
 
+def prepare_android_presplash(destination=PRESPLASH):
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    # Lay out the approved artwork and product text on one portrait image.
+    # p4a fits this image to the available screen without cropping it.
+    artwork = Image.new("RGB", PRESPLASH_SIZE, PRESPLASH_NAVY)
+    with Image.open(MASTER) as master:
+        mark = master.resize((864, 864), Image.Resampling.LANCZOS)
+    # Blend the navy perimeter into the screen while keeping the mark intact.
+    mask = Image.new("L", mark.size)
+    ImageDraw.Draw(mask).rectangle((48, 48, 815, 815), fill=255)
+    artwork.paste(mark, (108, 407), mask.filter(ImageFilter.GaussianBlur(16)))
+
+    fonts = MASTER.parent / "fonts"
+    draw = ImageDraw.Draw(artwork)
+    draw.text((540, 1060), "Crosspoints", font=ImageFont.truetype(fonts / "Manrope-Bold.ttf", 102),
+              fill=(250, 253, 255), anchor="mm")
+    draw.text((540, 1160), "Automated alerts for long-term investing",
+              font=ImageFont.truetype(fonts / "Manrope-Regular.ttf", 45),
+              fill=(205, 218, 234), anchor="mm")
+    artwork.save(destination, format="PNG", optimize=True)
+    return destination
+
+
 if __name__ == "__main__":
     for output in prepare_android_icons():
         print(output)
+    print(prepare_android_presplash())

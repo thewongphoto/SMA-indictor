@@ -564,8 +564,7 @@ class SmokeApp(SMAStockAnalyzerApp):
                 assert row["hide"].right <= row["heart"].x
                 assert abs(row["heart"].right - row["push"].right) < dp(1)
                 assert row["heart"].right < ui.saved_security_groups[line.counter]["group"].right
-                active = ui.model.result is not None and line.period == ui.model.result.period
-                assert row["swatch"].ink == line_color(ui.model.store.color_index(line.counter,line.scenario,line.period))
+                assert row["swatch"].ink == line_color(ui.model.store.line_color_index(line))
             ui.saved_sheet.dismiss(animate=False)
             if size[0] == 320:
                 ui.export_to_png("artifacts/prototype-small-phone.png")

@@ -1,6 +1,7 @@
 """Running UI motion/cancellation checks over controlled mobile HTTP fixtures."""
 import json
 import re
+from concurrent.futures import Future
 from dataclasses import replace
 from pathlib import Path
 from threading import Event
@@ -102,6 +103,15 @@ class MotionSmoke(FlowSmoke):
         samples=[]
         reveal=ui.landing_security_groups[key]["reveal"]
         reveal.bind(progress=lambda _,value:samples.append(value))
+        health = Future()
+        health.set_result((True, ''))
+        def health_during_disclosure(widget, value):
+            if 0 < value < 1:
+                widget.unbind(progress=health_during_disclosure)
+                ui._source_check_complete(health, False)
+                assert ui.landing_security_groups[key]["reveal"] is reveal
+                assert reveal.progress == value
+        reveal.bind(progress=health_during_disclosure)
         self.tap(ui.landing_security_buttons[key])
         yield lambda:reveal.progress==1
         assert any(0<value<1 for value in samples)
@@ -115,7 +125,7 @@ class MotionSmoke(FlowSmoke):
         ui.toggle_saved_security(key)
         yield lambda:reveal.progress==1
         assert not reveal.disabled
-        self.checked("company accordions smoothly reveal/collapse on both menus and recover from rapid reversals without detached controls")
+        self.checked("company accordions survive a health reply mid-animation and recover from rapid reversals on both menus")
 
         for name in ("search","settings","results","crossovers","guide","library"):
             samples=[]

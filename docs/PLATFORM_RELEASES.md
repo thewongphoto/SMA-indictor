@@ -188,3 +188,30 @@ Assignment needs the owner's authenticated Vercel account and an available
 domain. The [migration guide](CROSSPOINTS_DOMAIN.md) retains the old APK contact
 endpoint, transfers saved web parameters explicitly, and updates Supabase's
 scheduled website URL with the existing keys.
+
+## Android 0.20.1 chart and Home review
+
+The iPhone web reference is 0.20.0. The reviewed flows were Home disclosure,
+saved View, the builder target defaults and Custom controls, history picker
+validation and cancellation, chart bounds and inspection, the recalculation
+notice, and editing/saving/archiving a line. Chromium and WebKit ran the built
+web app at phone widths. Both clients retain the earlier result and disable Save
+after a date edit. The web SVG paths are open and include the last session.
+
+Android keeps the chart strokes opaque and marks the used dates with a bracket.
+The web app still dims stale results and prices outside the calculation window.
+Android previews an unused colour and keeps it when saving. The web reference
+uses amber for an unsaved result. Android labels the target and saved row
+details with the new copy. The two apps retain their platform date inputs and
+startup screens. Android's new portrait uses the approved crossing artwork and
+hands off after its first frame. The web app still opens through its own
+browser loading view and optional welcome.
+
+The Android history gate checks actual rendered pixels for a 7,300-session QQQ
+preview and 9,500-session D05.SI price and SMA, and checks exact touch values.
+The VOO flow covers stale opacity, target/detail copy and a fourth-line colour
+already reserved by a hidden saved line. The motion gate delivers a background
+connection reply during Home disclosure and verifies that the same control
+completes the animation. The optional legacy web worker retains its existing
+watchlist response and persisted line settings. See [validation and phone
+checks](ANDROID_TEST_STATUS.md).

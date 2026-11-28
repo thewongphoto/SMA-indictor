@@ -222,6 +222,14 @@ class AnalyzerModel:
         self.save_current()
         return True
 
+    def result_color_index(self):
+        saved = self.current_saved_line()
+        if saved is not None:
+            return self.store.line_color_index(saved)
+        result = self.result
+        return self.store.preview_color_index(self.dataset.counter, self.dataset.scenario, result.period,
+                                              result.target_frequency, result.history_start, result.history_end)
+
     def plot_lines(self) -> list[PlotLine]:
         # Separate custom windows keep their own identities and colours.
         lines: dict[tuple, PlotLine] = {}
@@ -240,7 +248,7 @@ class AnalyzerModel:
             if self.active_visible:
                 lines[scope] = PlotLine(
                     "active", self.result.period, self.result.target_frequency, self.result.sma, True,
-                    self.store.line_color_index(self.current_saved_line()) if self.current_saved_line() else self.store.color_index(self.dataset.counter,self.dataset.scenario,self.result.period),
+                    self.result_color_index(),
                     self.current_line_name(), self.result.history_start,self.result.history_end,
                 )
         return list(lines.values())

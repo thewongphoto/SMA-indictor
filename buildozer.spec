@@ -7,12 +7,12 @@ source.include_exts = py,png,jpg,kv,atlas,ttf,json,txt
 source.exclude_patterns = *.json,*.txt
 source.include_patterns = sma_analyzer/assets/logos/CREDITS.txt,sma_analyzer/assets/fonts/OFL.txt,sma_analyzer/assets/chart-style.json
 source.exclude_dirs = tests,scripts,experiments,docs,artifacts,web,web_worker,.venv,.venv-android,.venv-ios,.build-ios,.local,.git,.github,android,ios,bin
-version = 0.20.0
+version = 0.20.1
 icon.filename = sma_analyzer/assets/app-icon.png
 icon.adaptive_foreground.filename = sma_analyzer/assets/app-icon-adaptive.png
 icon.adaptive_background.filename = sma_analyzer/assets/app-icon-background.png
-presplash.filename = sma_analyzer/assets/app-icon.png
-android.presplash_color = #131f31
+presplash.filename = android/crosspoints-presplash.png
+android.presplash_color = #0d1a2e
 # p4a installs generic modules with --no-deps; list the HTTPS dependency closure.
 requirements = python3,kivy==2.3.1,pyjnius,openssl,sqlite3,certifi,requests==2.34.2,urllib3==2.8.0,idna==3.20,charset_normalizer==3.5.2,tzdata
 orientation = portrait

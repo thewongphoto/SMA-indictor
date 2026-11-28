@@ -1,6 +1,6 @@
 # Android release checklist
 
-Current source: **0.20.0**. Automatically publish completed, validated Android
+Current source: **0.20.1**. Automatically publish completed, validated Android
 changes unless the user asks to hold them. Native iOS releases are paused.
 For web-only changes use the [platform release guide](PLATFORM_RELEASES.md):
 keep the native version unchanged and push main without an `apk-v` tag. Before
@@ -57,13 +57,14 @@ APT signature or TLS verification to work around a mirror/network failure.
 | Area | Expected behaviour |
 | --- | --- |
 | Upgrade | Install over the existing app; saved periods, colours, names, cache and alert choices survive. |
+| Startup | Cold launch shows the Crosspoints portrait and tagline until Home or the optional welcome is ready. Check on Android 12+ and on older supported versions where available. |
 | Search | No keystroke requests; Enter/Submit searches; selection loads real adjusted history; stale responses cannot replace newer selections. |
 | Parameters | Selection and target share one page; keyboard stays usable; matching saved/cached choices open immediately. |
 | Price history | All available default; presets/custom dates validate before applying; Cancel leaves dates unchanged; window changes stay stale until Recalculate. Update preserves settings; New keeps both with alerts on. |
 | Calculation | Continuous logo paths/plus, dimmed background, responsive native Back cancellation. |
-| Library | All companies/SMAs appear, start collapsed, and retain colours/visibility/preferences; View uses the exact period. |
-| Saved lines editor | Signals per year precedes Saved lines; no duplicate SMA card. Edit exposes all 12 colours and Archive/Cancel; Cancel discards drafts and Archive restores the last saved settings. |
-| Chart | Smooth pinch, EOD inspector, nonoverlapping month/year ticks, ranges and endpoint changes stay consistent. |
+| Library | All companies/SMAs appear, start collapsed, and retain colours/visibility/preferences; View uses the exact period. Check scroll and expand/collapse with a populated watchlist. |
+| Saved lines editor | New target signals per year precedes Saved lines. The row shows its target, with the original period below a custom name. An unused preview colour survives saving even when other lines are hidden. Edit still exposes all 12 colours and Archive/Cancel. |
+| Chart | Open strokes reach the final QQQ picker and D05.SI Max sessions without diagonal artifacts. VOO strokes remain opaque when the date change requires recalculation. Check pinch, EOD inspection and readable dates. |
 | Backtest/guide | Independent horizons, Custom input, contribution/ending comparisons, VOO default 4/year and Max. |
 | Full guide | Intro/Finish, price/status, chart/ranges, signals/history, full comparison bars/gains/random statistic and crossing list match the web reference. Finish/Back/late completion preserve original analysis and alert settings. |
 | Sheets/navigation | Settings top-right; archive/help/saved drawer animation; Back dismisses editor/sheet before page navigation. |

@@ -1,7 +1,7 @@
 # Start here on a Mac
 
-This runs the current **0.15.0 Kivy desktop app** with real Yahoo daily data.
-It is a desktop app, not the future iPhone website. For iPhone, read the
+This runs the current **0.20.1 Crosspoints desktop app** with real Yahoo daily
+data. For iPhone, read the
 [Vercel/PWA guide](docs/PRIVATE_IPHONE_INSTALLATION.md).
 
 ## 1. Install Python
@@ -37,15 +37,15 @@ visits, run the same command from the project folder.
 
 ## 4. Try the app
 
-1. My SMA library is the landing page. Select New analysis, type Apple/VOO/DBS,
+1. Home is the landing page. Select + Find SMA, type Apple/VOO/DBS,
    press Enter or Submit, then choose a match. Typing alone makes no requests.
 2. The same page reveals preferences. Choose a target and Optimize SMA.
    The animated logo repeats during uncached calculations; Escape cancels.
 3. Inspect an EOD point with the mouse. Use 3M/6M/9M/1Y/3Y/5Y/Max quick views;
    actual pinch needs a device/input provider that supplies two touches.
    The chart compares the first/last visible adjusted closes beneath its title.
-4. Save with the heart. A saved line has a palette and rename pencil; names,
-   twelve colour choices and preferences survive a restart. Groups start closed.
+4. Tap Save. Open Saved lines → Edit to choose a name or one of the twelve
+   colours. Preferences survive a restart. Home groups start closed.
 5. Use the independent backtest horizon, including Custom years. The guided
    example uses Vanguard S&P 500 ETF (VOO), initially 4/year and Max.
 6. Settings contains connection checks, price refreshes and the copyable request

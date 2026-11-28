@@ -287,6 +287,12 @@ class YahooMarketDataProvider:
                                  tuple(b["date"] for b in bars), security.currency,
                                  security.timezone, fetched, revision, stale)
 
+    def watchlist_prices(self, security, count):
+        # For the latest Home status only. Chart analysis still validates and
+        # uses the entire downloaded adjusted history.
+        bars = self.cache.recent_bars(security.key, count)
+        return adjusted_prices(bars), bars[-1]['date'] if bars else ''
+
     def cached_data(self, security):
         _, fetched, _ = self.cache.history(security.key)
         stale = fetched is None or fetched < latest_due(security.region, self.now()).timestamp()

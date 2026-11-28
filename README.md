@@ -11,7 +11,7 @@ plots dividend/split-adjusted closes and compares three investment strategies.
 
 | Platform | Current status |
 | --- | --- |
-| Android | Signed release APK distribution through GitHub Actions. Source version **0.20.0**. First-open email welcome renders before online checks. |
+| Android | Signed release APK distribution through GitHub Actions. Source version **0.20.1**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
 | Mac / desktop | Active Kivy app with real data and persistent local storage. |
 | iPhone web | Version **0.20.0**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
 
@@ -43,9 +43,10 @@ shared dark/teal design, Manrope typography and platform adaptations.
   errors. Reopening the app does not clear data.
 - Home, Charts, Alerts and Settings tabs with grouped saved SMAs, custom names, twelve
   persistent colours, Hide/Show, notification switches and a ten-entry archive.
-- Charts puts Signals per year above Saved lines. Edit names/colours, Archive
-  and Cancel all live in the Saved lines editor; the duplicate Android SMA card
-  is removed. Settings omits Market Data and the web owner-setup footer link;
+- Android Charts puts New target signals per year above Saved lines. Saved rows
+  show their target and include the period under a custom name. A new result
+  previews a free colour and keeps it when saved. Settings omits Market Data and
+  the web owner-setup footer link;
   web backup/import/restore remain under Saved lines.
 - Live targets use **365 calendar days per year**, including weekends/holidays.
   This is the closest historical annualized average, not a guaranteed annual
@@ -56,7 +57,8 @@ shared dark/teal design, Manrope typography and platform adaptations.
   new line keeps both and starts the new line with alerts on.
 - Charts offer 3M/6M/9M/1Y/3Y/5Y/Max, smooth two-finger pinch and one-finger EOD
   inspection. Visible endpoint changes show currency/% values and direction
-  arrows; a pinched view shows actual endpoint dates.
+  arrows; a pinched view shows actual endpoint dates. Android draws complete
+  price and SMA strokes on long charts and keeps them opaque during date edits.
 - Backtesting compares crossing entries, equal-period DCA and the representative
   result of 500 random samples. It shows contributions, ending values and the
   requested comparisons. [Exact rules](APP_SUMMARY.md).

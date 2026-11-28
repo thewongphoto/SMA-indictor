@@ -89,6 +89,18 @@ class MarketCache:
             rows = db.execute("SELECT payload FROM market_bars WHERE key=? ORDER BY session", (key,)).fetchall()
         return ([json.loads(row[0]) for row in rows], state[0], state[1]) if state else ([], None, 0)
 
+    def history_versions(self):
+        with self.connect() as db:
+            return {key: (fetched, revision) for key, fetched, revision in db.execute(
+                "SELECT key,fetched_at,revision FROM market_history")}
+
+    def recent_bars(self, key, count):
+        """Read just the latest window needed for a Home summary, oldest first."""
+        with self.connect() as db:
+            rows = db.execute("SELECT payload FROM market_bars WHERE key=? ORDER BY session DESC LIMIT ?",
+                              (key, count)).fetchall()
+        return [json.loads(payload) for (payload,) in reversed(rows)]
+
     def merge_history(self, security, bars, fetched_at, replace=False):
         # Caller validates the entire response before entering this transaction.
         with self.connect() as db:

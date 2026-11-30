@@ -11,9 +11,9 @@ plots dividend/split-adjusted closes and compares three investment strategies.
 
 | Platform | Current status |
 | --- | --- |
-| Android | Signed release APK distribution through GitHub Actions. Source version **0.20.1**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
+| Android | Signed release APK distribution through GitHub Actions. Source version **0.20.2**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
 | Mac / desktop | Active Kivy app with real data and persistent local storage. |
-| iPhone web | Version **0.20.0**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
+| iPhone web | Version **0.20.1**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
 
 A published tag requests a build; it does not establish that an APK is ready.
 Check the [Android workflow](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml)
@@ -43,6 +43,8 @@ shared dark/teal design, Manrope typography and platform adaptations.
   errors. Reopening the app does not clear data.
 - Home, Charts, Alerts and Settings tabs with grouped saved SMAs, custom names, twelve
   persistent colours, Hide/Show, notification switches and a ten-entry archive.
+- Saving a new SMA opens the saved lines drawer. Edit beside the line name
+  opens the same name and colour editor as the Charts list.
 - Android Charts puts New target signals per year above Saved lines. Saved rows
   show their target and include the period under a custom name. A new result
   previews a free colour and keeps it when saved. Settings omits Market Data and
@@ -56,7 +58,7 @@ shared dark/teal design, Manrope typography and platform adaptations.
   Custom dates are frozen when saved; Update preserves settings, while Save as a
   new line keeps both and starts the new line with alerts on.
 - Charts offer 3M/6M/9M/1Y/3Y/5Y/Max, smooth two-finger pinch and one-finger EOD
-  inspection. Visible endpoint changes show currency/% values and direction
+  inspection of the daily close and every visible SMA. Visible endpoint changes show currency/% values and direction
   arrows; a pinched view shows actual endpoint dates. Android draws complete
   price and SMA strokes on long charts and keeps them opaque during date edits.
 - Backtesting compares crossing entries, equal-period DCA and the representative

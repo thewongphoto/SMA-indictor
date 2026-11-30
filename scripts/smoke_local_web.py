@@ -104,6 +104,7 @@ def main():
                 page.locator('.ranges').get_by_role('button',name='1Y',exact=True).click()
                 assert not any(url.endswith('/api/optimize') or url.endswith('/api/chart') for url in requests)
                 page.get_by_role('button',name='Save',exact=True).click();page.get_by_role('button',name='Saved',exact=True).wait_for()
+                page.get_by_role('dialog',name='Saved SMA lines',exact=True).get_by_role('button',name='Close').click()
                 page.get_by_role('button',name='Edit',exact=True).click();page.get_by_label('Name',exact=True).fill('Local research');page.get_by_role('button',name='Rose',exact=True).click();page.get_by_role('button',name='Done',exact=True).click()
                 expect(page.get_by_role('dialog')).to_have_count(0)
                 page.get_by_role('switch',name='Show Local research').click()

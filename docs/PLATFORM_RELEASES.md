@@ -215,3 +215,20 @@ connection reply during Home disclosure and verifies that the same control
 completes the animation. The optional legacy web worker retains its existing
 watchlist response and persisted line settings. See [validation and phone
 checks](ANDROID_TEST_STATUS.md).
+
+## Android 0.20.2 and iPhone web 0.20.1 saved lines review
+
+Review the drawer shown by Save and Save as a new line. Edit sits to the right
+of the SMA name and above its push setting. The same editor opens from the
+drawer and the Charts card. Cancel returns to the drawer without applying the
+draft. Done updates the name and swatch while preserving the notification
+setting. Android uses its existing drawer and Back gesture. The web app uses
+its browser sheet with Close and Escape and can reopen it from the chart title.
+
+A tap or drag reports the daily adjusted close and each visible SMA's value.
+Hiding the selected line removes its value and marker as well. Sessions where
+an SMA is warming up or missing still say unavailable. The full readout can
+appear below the plot when the tooltip is too short. The Android history and
+flow fixtures cover touch and drawer interactions. The Chromium/WebKit history
+fixtures cover editing/cancellation at phone sizes, and the WebKit chart
+fixture checks four plotted lines and visibility changes.

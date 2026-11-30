@@ -8,6 +8,7 @@ from scripts.smoke_ui_flow import FlowSmoke,temporary
 from scripts.smoke_ui import Pointer
 from scripts.yahoo_test_data import NOW, bars_ending
 from sma_analyzer.appearance import mapped
+from sma_analyzer.engine import simple_moving_average
 from sma_analyzer.history_ui import HistoryMini
 from sma_analyzer.palette import line_color
 from sma_analyzer.theme import PRICE
@@ -98,7 +99,8 @@ class HistorySmoke(FlowSmoke):
             touch.up()
             info = chart.inspection
             assert info and (info['index'], info['date']) == (index, sgx.dates[index]), info
-            assert (info['price'], info['sma']) == (sgx.prices[index], result.sma[index])
+            (_, value), = info['lines']
+            assert (info['price'], value) == (sgx.prices[index], result.sma[index])
         self.checked('QQQ Custom shows the entire 7,300-session open stroke; D05.SI Max draws both complete 9,500-session strokes and inspects exact daily closes and SMA values')
 
         voo = self.history_fixture('VOO', 'Vanguard S&P 500 ETF', 720)
@@ -127,9 +129,33 @@ class HistorySmoke(FlowSmoke):
         saved = model.current_saved_line()
         assert len(model.saved_lines()) == 4 and saved is not None
         assert line_color(store.line_color_index(saved)) == preview == chart.line_color(chart.series[-1], 0)
+        ui.saved_sheet.dismiss(animate=False)
+        chart.set_timeline('Max')
+
+        def inspect(fraction):
+            ui.scroll.scroll_to(chart, padding=10, animate=False)
+            ui.scroll.update_from_scroll()
+            x, y, w, h = chart.plot_rect
+            touch = Pointer(*chart.to_window(x + fraction*w, y + h/2))
+            touch.down()
+            touch.up()
+            return {line.name: value for line, value in chart.inspection['lines']}
+
+        assert len(inspect(.9999)) == 3
+        ui.inline_line_controls[hidden.id]['visibility'].active = True
+        readings = inspect(.9999)
+        expected_values = {line.display_name: simple_moving_average(voo.prices, line.period)[-1]
+                           for line in model.saved_lines()}
+        assert chart.inspection['date'] == voo.dates[-1] and readings == expected_values
+        chart.export_to_png(str(out / 'voo-four-sma-inspection.png'))
+        ui.inline_line_controls[saved.id]['visibility'].active = False
+        assert {line.name for line, _ in chart.inspection['lines']} == expected_values.keys() - {saved.display_name}
+        assert all(value is None for value in inspect(.0001).values())
+        ui.inline_line_controls[saved.id]['visibility'].active = True
+        self.checked('touch inspection reports actual close and all four visible SMA values, omits the hidden active SMA, and preserves unavailable warm-up values')
 
         pngs = []
-        chart._cancel_selection()
+        chart.set_timeline('1Y')
         for stale in (False, True):
             if stale:
                 ui.show_history_picker()
@@ -194,6 +220,7 @@ class HistorySmoke(FlowSmoke):
         ui.on_save();yield lambda:ui.history_save_sheet.progress==1
         ui.history_save_buttons['Save as a new line'].dispatch('on_release');yield lambda:ui.history_save_sheet.parent is None
         fresh=model.current_saved_line();assert fresh and fresh.id!=old.id
+        assert ui.saved_sheet.is_open and ui.saved_rows[fresh.id]['edit'].text == 'Edit'
         assert fresh.push_enabled and fresh.alert_buy and fresh.alert_monitor and fresh.alert_start
         assert model.store.get_line(old.id)==updated
         assert len(self.client.calls)==calls

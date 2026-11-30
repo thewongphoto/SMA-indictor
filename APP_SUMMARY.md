@@ -1,6 +1,6 @@
 # Current app behaviour and calculation rules
 
-Current Android/desktop source: **0.20.1**; iPhone web: **0.20.0**. Native iPhone
+Current Android/desktop source: **0.20.2**; iPhone web: **0.20.1**. Native iPhone
 releases are paused; [the Vercel/PWA app supports local Python and configurable Web Push](docs/PRIVATE_IPHONE_INSTALLATION.md).
 This document describes the current app, including its material limitations.
 
@@ -111,6 +111,12 @@ each saved period, without rereading all prices when returning to the tab.
 New SMA previews account for the actual colours of visible and hidden saved
 lines. Saving keeps that colour. The Charts Saved lines list identifies each
 line's target and shows its numerical period below a custom name.
+
+After saving a new line, Edit beside its name in the saved lines drawer opens
+the same editor used in Charts. Done applies the name and colour and returns to
+the drawer. Cancel discards edits. One-finger inspection shows the adjusted
+close and the exact value of every visible SMA for the selected trading day.
+Hidden lines are omitted. A warm-up or gap is shown as unavailable.
 
 ```mermaid
 flowchart TD

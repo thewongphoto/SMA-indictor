@@ -1,6 +1,6 @@
 # Android release checklist
 
-Current source: **0.20.1**. Automatically publish completed, validated Android
+Current source: **0.20.2**. Automatically publish completed, validated Android
 changes unless the user asks to hold them. Native iOS releases are paused.
 For web-only changes use the [platform release guide](PLATFORM_RELEASES.md):
 keep the native version unchanged and push main without an `apk-v` tag. Before
@@ -63,7 +63,8 @@ APT signature or TLS verification to work around a mirror/network failure.
 | Price history | All available default; presets/custom dates validate before applying; Cancel leaves dates unchanged; window changes stay stale until Recalculate. Update preserves settings; New keeps both with alerts on. |
 | Calculation | Continuous logo paths/plus, dimmed background, responsive native Back cancellation. |
 | Library | All companies/SMAs appear, start collapsed, and retain colours/visibility/preferences; View uses the exact period. Check scroll and expand/collapse with a populated watchlist. |
-| Saved lines editor | New target signals per year precedes Saved lines. The row shows its target, with the original period below a custom name. An unused preview colour survives saving even when other lines are hidden. Edit still exposes all 12 colours and Archive/Cancel. |
+| Saved lines editor | New target signals per year precedes Saved lines. After Save, Edit is beside each name and above the push switch. Done applies the chosen name and colour; Cancel returns to the drawer and discards the draft. |
+| Chart inspector | Inspect a trading day with several lines visible. The readout gives the daily close and a value for each visible SMA. Hide the selected line and check that its value disappears. |
 | Chart | Open strokes reach the final QQQ picker and D05.SI Max sessions without diagonal artifacts. VOO strokes remain opaque when the date change requires recalculation. Check pinch, EOD inspection and readable dates. |
 | Backtest/guide | Independent horizons, Custom input, contribution/ending comparisons, VOO default 4/year and Max. |
 | Full guide | Intro/Finish, price/status, chart/ranges, signals/history, full comparison bars/gains/random statistic and crossing list match the web reference. Finish/Back/late completion preserve original analysis and alert settings. |

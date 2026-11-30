@@ -87,22 +87,38 @@ class FlowSmoke(MobileYahooSmoke):
         assert all(switch.active for switch in ui.notification_switches.values())
         assert ui.saved_rows[ui.model.current_saved_line().id]["push"].text.endswith("On")
         self.checked("new saved SMA and all three visible phone signal switches default to On")
-        ui.saved_sheet.dismiss(animate=False)
-        yield from self.frames()
+        yield lambda:ui.saved_sheet.progress == 1
         assert ui.optimal_panel.parent is None
-        self.tap(ui.inline_line_controls[ui.model.current_saved_line().id]['edit'])
-        yield from self.frames()
-        assert ui.rename_popup._is_open
+        original = ui.model.current_saved_line()
+        row = ui.saved_rows[original.id]
+        assert row["edit"].x >= row["title"].right and row["edit"].y > row["push"].top
+        self.capture("post-save-drawer")
+        self.tap(row["edit"])
+        yield lambda:ui.rename_popup._is_open
+        ui.rename_editor.text = "Discard this draft"
+        self.tap(ui.edit_line_colors[1])
+        assert ui.handle_back()
+        yield lambda:not ui.rename_popup._is_open
+        assert ui.saved_sheet.is_open and ui.model.current_saved_line() == original
+        self.tap(row["edit"])
+        yield lambda:ui.rename_popup._is_open
         ui.rename_editor.text="Recovery plan"
+        self.tap(ui.edit_line_colors[2])
         self.capture("rename-line",ui.rename_popup)
         self.tap(ui.rename_save_button)
-        yield from self.frames()
+        yield lambda:not ui.rename_popup._is_open
         saved=ui.model.current_saved_line()
         assert saved.custom_name=="Recovery plan" and ui.model.result is result
+        from sma_analyzer.palette import line_color, COLOR_CHOICES
+        assert ui.saved_sheet.is_open and saved.push_enabled
+        assert line_color(ui.model.store.line_color_index(saved)) == COLOR_CHOICES[2]
+        assert ui.saved_rows[saved.id]["swatch"].ink == COLOR_CHOICES[2]
+        ui.saved_sheet.dismiss(animate=False)
+        yield from self.frames()
         assert ui.card_values["period"].text=="Recovery plan"
         assert str(result.target_frequency) in ui.selected_target_badge.text
         assert f"SMA ({result.period} days)" in ui.named_period_caption.text
-        assert "Recovery plan" in ui.legend_labels and ui.chart.inspection_name=="Recovery plan"
+        assert "Recovery plan" in ui.legend_labels and ui.chart.series[-1].name=="Recovery plan"
         assert "Recovery plan" in ui.saved_rows[saved.id]["title"].text
         assert "Recovery plan" in ui.landing_saved_rows[saved.id]["title"].text
         assert ui.backtest_subcaptions["crossings"].text=="Your Recovery plan signals"

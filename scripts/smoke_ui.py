@@ -675,7 +675,7 @@ class SmokeApp(SMAStockAnalyzerApp):
         info = chart.inspection
         assert info["index"] == round(chart.viewport.index_at(.75))
         assert info["price"] == ui.model.dataset.prices[info["index"]]
-        assert info["sma"] == ui.model.result.sma[info["index"]]
+        assert next(value for line, value in info["lines"] if line.active) == full_result.sma[info["index"]]
         assert info["date"] == ui.model.dataset.dates[info["index"]]
         finger.up()
         assert chart.viewport.bounds == initial_bounds and not chart.is_zoomed

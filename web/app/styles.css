@@ -700,6 +700,23 @@ html[data-theme="light"] {
 .sheet {
   max-height: calc(var(--app-height, 100dvh) * 0.9);
 }
+.saved-lines-entry + .saved-lines-entry {
+  margin-top: 12px;
+}
+.saved-lines-title {
+  align-items: baseline;
+}
+.saved-lines-title .text {
+  min-width: 44px;
+}
+.saved-lines-entry .identity strong {
+  overflow-wrap: anywhere;
+}
+.saved-lines-alert {
+  min-height: 44px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
 
 /* Per-line signal types (Alerts tab) sit under the line's own switch. */
 .line-row.signal-type {
@@ -952,6 +969,9 @@ a {
 .detail-header { gap: 8px; }
 .detail-header h1 { text-align: center; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .detail-header .text { font-size: 14px; }
+.detail-header .saved-lines-trigger { display: flex; justify-content: center; align-items: center; gap: 4px; width: 100%; color: inherit; font-size: inherit; }
+.saved-lines-trigger span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.saved-lines-trigger span[aria-hidden] { color: var(--text-muted); }
 .chart-identity { display: flex; align-items: center; min-height: 44px; gap: 10px; margin-bottom: 8px; }
 .chart-identity strong { font-size: 15px; }
 .chart-identity .company-logo { width: 28px; height: 28px; padding: 4px; }

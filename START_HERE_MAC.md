@@ -1,6 +1,6 @@
 # Start here on a Mac
 
-This runs the current **0.20.1 Crosspoints desktop app** with real Yahoo daily
+This runs the current **0.20.2 Crosspoints desktop app** with real Yahoo daily
 data. For iPhone, read the
 [Vercel/PWA guide](docs/PRIVATE_IPHONE_INSTALLATION.md).
 
@@ -41,10 +41,10 @@ visits, run the same command from the project folder.
    press Enter or Submit, then choose a match. Typing alone makes no requests.
 2. The same page reveals preferences. Choose a target and Optimize SMA.
    The animated logo repeats during uncached calculations; Escape cancels.
-3. Inspect an EOD point with the mouse. Use 3M/6M/9M/1Y/3Y/5Y/Max quick views;
+3. Inspect the close and visible SMA values with the mouse. Use 3M/6M/9M/1Y/3Y/5Y/Max quick views;
    actual pinch needs a device/input provider that supplies two touches.
    The chart compares the first/last visible adjusted closes beneath its title.
-4. Tap Save. Open Saved lines → Edit to choose a name or one of the twelve
+4. Tap Save, then Edit beside the line name to choose a name or one of the twelve
    colours. Preferences survive a restart. Home groups start closed.
 5. Use the independent backtest horizon, including Custom years. The guided
    example uses Vanguard S&P 500 ETF (VOO), initially 4/year and Max.

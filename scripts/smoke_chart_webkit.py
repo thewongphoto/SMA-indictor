@@ -18,10 +18,14 @@ def main():
     OUT.mkdir(parents=True,exist_ok=True)
     sample=generate_mock_data('DEMO-US','Oscillating',sessions=900)
     security=dict(key='YAHOO:VOO',ticker='VOO',symbol='VOO',name='Vanguard S&P 500 ETF',region='US',exchange='US',currency='USD',timezone='America/New_York',logo_url='/logos/vanguard.png')
-    lines=[dict(id=1,counter=security['key'],period=50,target_frequency=12,name='Quick swing',visible=True,color_hex='#66C2FF',push_enabled=False),dict(id=2,counter=security['key'],period=200,target_frequency=4,name='Long-term trend',visible=True,color_hex='#FFBD5C',push_enabled=False)]
+    lines=[dict(id=index,counter=security['key'],period=period,target_frequency=target,name=name,
+                visible=True,color_hex=color,push_enabled=False)
+           for index,(period,target,name,color) in enumerate(((50,12,'Quick swing','#66C2FF'),
+                (200,4,'Long-term trend','#FFBD5C'),(96,6,'Every other month','#9CA3FF'),
+                (158,2,'Slow trend','#FF7D9E')),1)]
     data=dict(security=security,prices=sample.prices,dates=sample.dates,currency='USD',scenario='Yahoo EOD',preview=False,stale=False)
     chart=calculate(dict(data=data,lines=lines,period=200,target=4))
-    card=dict(counter=security['key'],security=security,price=sample.prices[-1],change=1.2,lines=lines,states={'1':'Above','2':'Above'},below=0)
+    card=dict(counter=security['key'],security=security,price=sample.prices[-1],change=1.2,lines=lines,states={line['id']:'Above' for line in lines},below=0)
     state=dict(version=APP_VERSION,cards=[card],archive=[],settings={},colors=[],preview=False)
     env={**os.environ,'APP_PASSWORD':'webkit-fixture','AUTH_SECRET':'webkit-fixture-secret'}
     with (OUT/'server.log').open('w') as log:
@@ -39,6 +43,12 @@ def main():
                 page.on('pageerror',lambda error:errors.append(str(error)))
                 def respond(route):
                     path=route.request.url.split('/api/',1)[-1];calls.append(path)
+                    if path=='line':
+                        patch=route.request.post_data_json
+                        for collection in (lines,chart['lines']):
+                            next(line for line in collection if line['id']==patch['id'])['visible']=patch['visible']
+                        route.fulfill(json=state)
+                        return
                     values={'session':{'storage':'worker'},'state':state,'chart':chart,'contact-capabilities':{'enabled':False},'login':{'ok':True}}
                     route.fulfill(json=values.get(path,{}))
                 page.route('**/api/**',respond)
@@ -68,9 +78,14 @@ def main():
                 fraction=(page.evaluate('window.chartPointerX')-box['x']-68*scale)/(550*scale)
                 index=round(start+fraction*(end-start))
                 inspection=page.locator('.chart-inspection')
+                tooltip=plot.locator('.chart-tooltip')
                 expect(inspection).to_contain_text(f'Adj. close: ${sample.prices[index]:,.4f}')
                 for line in chart['lines']:
-                    expect(inspection).to_contain_text(f'{line["name"]}: ${line["sma"][index]:,.4f}')
+                    value=f'${line["sma"][index]:,.4f}'
+                    expect(inspection).to_contain_text(f'{line["name"]}: {value}')
+                    expect(tooltip).to_contain_text(line['name'])
+                    expect(tooltip).to_contain_text(value)
+                expect(plot.locator('.inspection-points circle')).to_have_count(5)
                 # The same pointer-move path updates under WebKit; native touch tap
                 # above verifies WebKit's touch/pointer capture interoperability.
                 page.mouse.move(*point(.25));page.mouse.down();page.mouse.move(*point(.8),steps=10);page.mouse.up()
@@ -93,6 +108,18 @@ def main():
                     page.locator('.ranges').get_by_role('button',name=label,exact=True).click()
                     expect(page.locator('.ranges').get_by_role('button',name=label,exact=True)).to_have_attribute('aria-pressed','true')
                 assert calls.count('chart')==1,calls
+                plot.scroll_into_view_if_needed()
+                box=plot.bounding_box();scale=box['width']/640
+                page.touchscreen.tap(*point(.08))
+                expect(inspection).to_contain_text('Long-term trend: Unavailable (warm-up/gap)')
+                page.get_by_role('switch',name='Show Long-term trend',exact=True).click()
+                expect(plot.locator('[data-series="saved-2"]')).to_have_count(0)
+                expect(inspection).not_to_contain_text('Long-term trend')
+                expect(tooltip).not_to_contain_text('Long-term trend')
+                expect(inspection).to_contain_text('Quick swing: $')
+                page.get_by_role('switch',name='Show Long-term trend',exact=True).click()
+                expect(plot.locator('[data-series="saved-2"]')).to_have_count(1)
+                expect(inspection).to_contain_text('Long-term trend: Unavailable (warm-up/gap)')
                 assert not errors,errors
                 browser.close()
             print('PASS: WebKit actual touch capture, close and multiple-SMA inspection, dragged pointer updates, Python fractional crossing pluses, native logos/fonts, dollar prices, both teal themes and 320/390/430 layouts; fixtures only.')

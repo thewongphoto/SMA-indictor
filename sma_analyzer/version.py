@@ -1,2 +1,2 @@
 """Application version shared by diagnostics and release checks."""
-APP_VERSION = "0.20.1"
+APP_VERSION = "0.20.2"

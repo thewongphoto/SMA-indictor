@@ -162,7 +162,9 @@ class HistoryUI:
         self.history_save_buttons={}
         def save(update):
             try:
-                self.model.save_current(update=update);sheet.dismiss();self.refresh();self.sync_notification_schedule()
+                self.model.save_current(update=update)
+                sheet.dismiss()
+                self._finish_line_save(new_line=not update)
             except (ValueError,RuntimeError) as error:self.message(str(error),True)
         for title,note,update in [('Update this line',f'Replaces {old.display_name} with SMA ({result.period} days) · {label(result.history_start,result.history_end) or "all available"}. Its name, colour and alerts stay.',True),('Save as a new line','Keeps both. The new line starts with alerts on.',False)]:
             button=LabButton(text=title,primary=update);button.bind(on_release=lambda _,u=update:save(u));body.add_widget(button);body.add_widget(WrappedLabel(text=note,color=MUTED));self.history_save_buttons[title]=button

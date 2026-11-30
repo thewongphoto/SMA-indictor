@@ -1,9 +1,28 @@
 # Validation and build status
 
-Current source: **0.20.1**. The matching Android build tag is **apk-v0.20.1**.
+Current source is **0.20.2**. The matching Android build tag is **apk-v0.20.2**.
 Native build completion must be checked in
 [GitHub Actions](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml).
 A published tag or uploaded diagnostic ZIP alone does not prove an APK exists.
+
+Android 0.20.2 and iPhone web 0.20.1 reuse their Charts rename and colour
+editor in the saved SMA list that opens after Save. The release
+fixtures check the Edit button beside the name, cancellation and saving without
+changing the push setting. Android Kivy and iPhone WebKit touch checks compare
+four visible SMA values with the daily series, including the last trading day
+on Android, a hidden selected line and a session in an SMA's warm-up period.
+Chromium and WebKit also check the post-save list and edit flow at phone widths.
+See the [platform review](PLATFORM_RELEASES.md#android-0202-and-iphone-web-0201-saved-lines-review).
+
+Local validation ran 371 Python unit tests with two optional skips and passed
+all 12 Android UI gates, a separate Yahoo transport fixture, 37 JavaScript
+tests, the production web build, the native and browser builder comparison
+and nine browser smoke suites.
+
+Physical-device checks are outstanding. On Android, install over the previous
+APK and confirm the existing saved names, colours and push settings survive.
+On Android and iPhone, save and edit a line, then drag across several visible
+SMAs and hide one to confirm its value disappears.
 
 Android 0.20.1 passed 371 Python tests (two optional desktop skips), all 12
 Android workflow UI gates, and the separate Yahoo transport UI fixture on

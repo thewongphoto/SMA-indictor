@@ -430,6 +430,16 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         self.chart.bind(is_zoomed=self._refresh_chart_header, view_range=self._refresh_chart_header,
                         timeline=self._refresh_chart_header)
         plot_panel.add_widget(self.chart)
+        inspection_details = WrappedLabel(text="", color=TEXT, font_size=sp(12))
+
+        def show_inspection_details(_, text):
+            inspection_details.text = text
+            if text and inspection_details.parent is None:
+                plot_panel.add_widget(inspection_details, index=plot_panel.children.index(self.chart))
+            elif not text and inspection_details.parent is not None:
+                plot_panel.remove_widget(inspection_details)
+
+        self.chart.bind(inspection_overflow=show_inspection_details)
         self.timeline_selector.bind(on_select=lambda _, value: self.chart.set_timeline(value))
         legend_holder = AnchorLayout(size_hint_y=None, height=dp(24))
         self.legend = StackLayout(size_hint=(None, None), spacing=(dp(12), dp(2)))
@@ -1133,15 +1143,20 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             if self.model.result and self.model.editing_line_id and not self.model.current_saved_line():
                 self.confirm_history_save();return
             saved = self.model.toggle_current_saved()
-            self.refresh()
-            self.message("SMA line saved on this device." if saved else "SMA line unsaved. Restore it from the last-10 history.")
-            if saved:
-                self.expanded_saved_securities.add(self.model.dataset.counter)
-                self._refresh_saved()
-                self.saved_sheet.open()
-            self.sync_notification_schedule()
+            self._finish_line_save(new_line=saved)
+            if not saved:
+                self.message("SMA line unsaved. Restore it from the last-10 history.")
         except (ValueError, sqlite3.Error, OSError) as error:
             self.message(f"Could not save line: {error}. Check local storage permissions.", True)
+
+    def _finish_line_save(self, new_line):
+        if new_line:
+            self.expanded_saved_securities.add(self.model.dataset.counter)
+        self.refresh()
+        if new_line:
+            self.message("SMA line saved on this device.")
+            self.saved_sheet.open()
+        self.sync_notification_schedule()
 
     def on_active_visibility(self, *_):
         self.model.active_visible = not self.model.active_visible
@@ -1271,10 +1286,8 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.custom_panel.add_widget(self.scenario_cell)
         self.plot_title.set_security(self.model.security(data.counter))
         lines = self.model.plot_lines()
-        self.chart.update(data.prices, lines, data.dates,
-                          (self.model.result.period, self.model.result.sma) if self.model.result else None,
-                          calendar_dates=live,price_label="Adj. close" if live else "EOD",
-                          inspection_name=self.model.current_line_name())
+        self.chart.update(data.prices, lines, data.dates, calendar_dates=live,
+                          price_label="Adj. close" if live else "EOD")
         self._refresh_chart_header()
         self.legend.clear_widgets()
         close_label = f"adj. close ({data.currency})" if live and data.prices else "adj. close" if live else "example close"
@@ -1432,6 +1445,9 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         title_label.bind(texture_size=lambda _, size: setattr(title, "height", max(dp(44), size[1]+dp(8))))
         title_label.bind(on_release=lambda _: self.on_view_saved(line))
         title.add_widget(title_label)
+        edit = LabButton(text="Edit", size_hint_x=None, width=dp(52), pos_hint={"top": 1})
+        edit.bind(on_release=lambda _: self.show_rename_line(line=line))
+        title.add_widget(edit)
         panel.add_widget(title)
         channels = GridLayout(cols=1, size_hint_y=None, spacing=dp(6))
         channels.bind(minimum_height=channels.setter("height"))
@@ -1456,7 +1472,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         for button in (view, toggle, heart):
             actions.add_widget(button)
         panel.add_widget(actions)
-        return dict(push=push, view=view, hide=toggle, heart=heart, swatch=swatch, title=title_label)
+        return dict(push=push, edit=edit, view=view, hide=toggle, heart=heart, swatch=swatch, title=title_label)
 
     def on_line_alert(self, line, channel):
         if channel != "phone":

@@ -70,6 +70,42 @@ function Toggle({ checked, onChange, label, disabled = false }) {
   );
 }
 
+function SavedLinesSheet({ lines, onClose, onEdit, onAlerts, scrollPosition }) {
+  const sheet = useRef(null);
+  useEffect(() => { sheet.current.scrollTop = scrollPosition.current; }, [scrollPosition]);
+
+  return (
+    <Dialog label="Saved SMA lines" sheet onClose={onClose}>
+      <section className="sheet saved-lines-sheet" ref={sheet}
+        onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop; }}>
+        <div className="handle" />
+        <div className="section-heading">
+          <h2>Saved SMA lines</h2>
+          <button className="text" onClick={onClose}>Close</button>
+        </div>
+        {lines.map((line) => (
+          <div className="saved-lines-entry" key={line.id}>
+            <div className="line-row saved-lines-title">
+              <span className="swatch" style={{ background: line.color_hex }} />
+              <span className="identity">
+                <strong>{line.name}</strong>
+                <small>{line.custom_name && `SMA (${line.period} days) · `}{line.target_frequency} signals/year</small>
+                {line.history_start && <small>Calculated from {historyLabel(line)}</small>}
+              </span>
+              <button className="text" aria-label={`Edit ${line.name}`} onClick={() => onEdit(line)}>Edit</button>
+            </div>
+            <div className="line-row saved-lines-alert">
+              <span>Push notifications</span>
+              <Toggle checked={line.push_enabled} label={`Push notifications for ${line.name}`}
+                onChange={(enabled) => onAlerts(line, enabled)} />
+            </div>
+          </div>
+        ))}
+      </section>
+    </Dialog>
+  );
+}
+
 export default function App() {
   const [welcome, setWelcome] = useState(false),
     [guide, setGuide] = useState(false);
@@ -91,6 +127,8 @@ export default function App() {
     [historyPicker,setHistoryPicker]=useState(false),
     [editingLine,setEditingLine]=useState(null),
     [saveChoice,setSaveChoice]=useState(false),
+    [saving, setSaving] = useState(false),
+    [savedLines, setSavedLines] = useState(false),
     [target, setTarget] = useState(12),
     [custom, setCustom] = useState(false),
     [job, setJob] = useState(null),
@@ -104,7 +142,8 @@ export default function App() {
     [standalone, setStandalone] = useState(false);
   const generation = useRef(0),
     jobRef = useRef(null),
-    securitySearch = useRef(null);
+    securitySearch = useRef(null),
+    savedLinesScroll = useRef(0);
   const backend = useRef("local");
   async function api(path, body, method) {
     if (path === "state") {
@@ -144,6 +183,7 @@ export default function App() {
         cancel();
         setLoading(false);
         setEdit(null);
+        setSavedLines(false);
         setHistoryPicker(false);setSaveChoice(false);
         setGuide(false);
         setTab(event.state?.tab || "library");
@@ -163,6 +203,8 @@ export default function App() {
     const openAlerts = (event) => {
       if (event.data?.type === "open-alerts") {
         cancel();
+        setEdit(null);
+        setSavedLines(false);
         setTab("alerts");
       }
     };
@@ -223,6 +265,7 @@ export default function App() {
     cancel();
     setLoading(false);
     setEdit(null);
+    setSavedLines(false);
     if (next === "search") {
       setBuilder(null);
       setQuery("");
@@ -431,16 +474,33 @@ export default function App() {
     }
   }
   async function save(mode) {
-    if (!chart?.result || !sameHistory(priceHistory,chart.result)) return;
+    if (saving || !chart?.result || !sameHistory(priceHistory,chart.result)) return;
     if(editingLine && !mode && !(chart.lines||[]).some(line=>line.period===chart.result.period && line.target_frequency===chart.result.target && sameHistory(line,chart.result))) {setSaveChoice(true);return;}
-    const token=generation.current;
-    const value=await mutate("save",{key:chart.security.key,period:chart.result.period,target:chart.result.target,...historyOf(chart.result),
-      ...(mode==='update'?{update_id:editingLine.id}:{}),as_new:mode==='new'});
-    if(!value)return;
-    setSaveChoice(false);setEditingLine(null);
-    const next=await api("chart",{key:chart.security.key,period:chart.result.period,target:chart.result.target,...historyOf(chart.result),cached:true});
-    if(token===generation.current)setChart(next);
-    await stored(`chart:${next.security.key}:${next.result.period}:${next.result.target}${historyKey(next.result)}`,next);
+    const token = generation.current;
+    const selection = { key: chart.security.key, period: chart.result.period,
+      target: chart.result.target, ...historyOf(chart.result) };
+    setSaving(true);
+    try {
+      const value = await mutate("save", { ...selection,
+        ...(mode === 'update' ? { update_id: editingLine.id } : {}), as_new: mode === 'new' });
+      if (!value || token !== generation.current) return;
+      setSaveChoice(false);
+      setEditingLine(null);
+      const next = await api("chart", { ...selection, horizon, years, cached: true });
+      if (token === generation.current) {
+        setChart(next);
+        if (mode !== 'update') openSavedLines();
+      }
+      await stored(`chart:${next.security.key}:${next.result.period}:${next.result.target}${historyKey(next.result)}`, next);
+    } catch (error) {
+      if (token === generation.current) fail(error);
+    } finally {
+      setSaving(false);
+    }
+  }
+  function openSavedLines() {
+    savedLinesScroll.current = 0;
+    setSavedLines(true);
   }
   const selected = chart?.lines.find(
     (line) =>
@@ -448,6 +508,7 @@ export default function App() {
       line.target_frequency === chart.result?.target && sameHistory(line,chart.result),
   );
   const historyStale=Boolean(chart?.result && !sameHistory(priceHistory,chart.result));
+  const heading = tab === "search" && builder ? "Set your preference" : tab === "results" && chart ? `${chart.security.ticker}${chart.result ? ` · ${selected?.name || `SMA (${chart.result.period} days)`}` : ""}` : labels[tab];
   const below = state.cards.reduce((sum, card) => sum + card.below, 0);
   if (welcome)
     return (
@@ -486,14 +547,18 @@ export default function App() {
           </button>
         )}
         <h1>
-          {tab === "search" && builder ? "Set your preference" : tab === "results" && chart ? `${chart.security.ticker}${chart.result ? ` · ${selected?.name || `SMA (${chart.result.period} days)`}` : ""}` : labels[tab]}
+          {tab === "results" && chart?.lines.length > 0 && !guide ? (
+            <button className="text saved-lines-trigger" aria-haspopup="dialog" onClick={openSavedLines}>
+              <span>{heading}</span><span aria-hidden="true">▾</span>
+            </button>
+          ) : heading}
         </h1>
         {tab === "library" ? (
           <button className="outline" onClick={() => navigate("search")}>
             + Find SMA
           </button>
         ) : tab === "results" && chart?.result && !guide ? (
-          <button className="text" onClick={() => save()} disabled={Boolean(selected)||historyStale}>
+          <button className="text" onClick={() => save()} disabled={Boolean(selected) || historyStale || saving}>
             {selected ? "Saved" : "Save"}
           </button>
         ) : null}
@@ -1248,10 +1313,15 @@ export default function App() {
       {historyPicker && (builder || chart) && <HistoryPicker data={tab==='search'?builder:chart} value={priceHistory} onApply={draft=>{if(selected)setEditingLine(selected);setPriceHistory(draft);}} onClose={()=>setHistoryPicker(false)}/>}
       {saveChoice && <Dialog label="This line is already saved" sheet onClose={()=>setSaveChoice(false)}><section className="sheet save-history-choice">
         <h2>This line is already saved</h2><p>You recalculated it with a different period. Choose what to do with the new result.</p>
-        <button className="primary" onClick={()=>save('update')}>Update this line</button><p>Replaces {editingLine?.name} with SMA ({chart.result.period} days) · {historyLabel(chart.result)||'all available history'}. Its name, colour and alerts stay.</p>
-        <button onClick={()=>save('new')}>Save as a new line</button><p>Keeps both. The new line starts with alerts on.</p>
+        <button className="primary" onClick={()=>save('update')} disabled={saving}>Update this line</button><p>Replaces {editingLine?.name} with SMA ({chart.result.period} days) · {historyLabel(chart.result)||'all available history'}. Its name, colour and alerts stay.</p>
+        <button onClick={()=>save('new')} disabled={saving}>Save as a new line</button><p>Keeps both. The new line starts with alerts on.</p>
         <button onClick={()=>setSaveChoice(false)}>Cancel</button>
       </section></Dialog>}
+      {tab === "results" && chart?.lines.length > 0 && savedLines && !edit && (
+        <SavedLinesSheet lines={chart.lines} scrollPosition={savedLinesScroll} onClose={() => setSavedLines(false)}
+          onEdit={(line) => setEdit({ ...line })}
+          onAlerts={(line, push_enabled) => changeLine(line, { push_enabled }).catch(fail)} />
+      )}
       {edit && (
         <Dialog label="Edit line" sheet onClose={() => setEdit(null)}>
           <section className="sheet">

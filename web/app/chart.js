@@ -46,8 +46,6 @@ export default function Chart({ chart }) {
     for (let i = chart.prices.length - 1; i >= 0; i--) if (finite(chart.prices[i])) return chart.prices[i];
     return null;
   }, [chart.prices]);
-  const selectedName = chart.lines.find((line) => line.period === active?.period && sameHistory(line,active))?.name || `SMA (${active?.period} days)${active?.history_start?` · ${historyLabel(active,true)}`:""}`;
-  const inspectionLines = active ? [{ key: "selected", name: selectedName, sma: active.sma, color: lines.find((line) => line.period === active.period && sameHistory(line,active))?.color || "#FFBD5C" }, ...lines.filter((line) => line.period !== active.period || !sameHistory(line,active))] : lines;
   function point(clientX, clientY) {
     const matrix = svg.current?.getScreenCTM();
     if (!matrix) return null;
@@ -84,7 +82,10 @@ export default function Chart({ chart }) {
   }
   const crossingDate = active?.events?.length ? chart.dates[active.events.at(-1).index] : null;
   const inspectX = inspect === null ? 0 : x(inspect), inspectY = inspect === null ? 0 : y(chart.prices[inspect]);
-  const tipHeight = 24 + 24 * (inspectionLines.length + 2), tipWidth = 300;
+  const readings = inspect === null ? [] : lines.map(({ key, name, color, sma }) => ({ key, name, color, value: sma[inspect] }));
+  // The readout below the chart always has room for every visible line.
+  const tipRows = 72 + 24 * readings.length <= PLOT.height ? readings : [];
+  const tipHeight = 72 + 24 * tipRows.length, tipWidth = 300;
   const tipX = Math.max(PLOT.left, Math.min(PLOT.left + PLOT.width - tipWidth, inspectX + 16));
   const tipY = Math.max(PLOT.top, Math.min(PLOT.bottom - tipHeight, inspectY + 12));
   return <section className="chart-section">
@@ -129,17 +130,21 @@ export default function Chart({ chart }) {
             const left=Math.max(PLOT.left,Math.min(PLOT.left+PLOT.width,x(a))),right=Math.max(PLOT.left,Math.min(PLOT.left+PLOT.width,x(b)));
             return <g className="history-dimming" aria-label="Calculation window"><rect x={PLOT.left} y={PLOT.top} width={left-PLOT.left} height={PLOT.height} fill="var(--bg)" opacity=".75"/><rect x={right} y={PLOT.top} width={PLOT.left+PLOT.width-right} height={PLOT.height} fill="var(--bg)" opacity=".75"/><path d={`M${left} ${PLOT.top+10}v-6H${right}v6`} fill="none" stroke="var(--text-muted)"/><text x={(left+right)/2} y={PLOT.top+28} textAnchor="middle">{historyLabel(active,true)}</text></g>;
           })()}
-          {inspect !== null && <g className="inspection-points"><line x1={inspectX} x2={inspectX} y1={PLOT.top} y2={PLOT.bottom} stroke="var(--text-muted)" /><circle cx={inspectX} cy={inspectY} r="5" fill="var(--price)" />{inspectionLines.map((line) => finite(line.sma[inspect]) && <circle key={line.key} cx={inspectX} cy={y(line.sma[inspect])} r="5" fill={line.color} />)}</g>}
+          {inspect !== null && <g className="inspection-points"><line x1={inspectX} x2={inspectX} y1={PLOT.top} y2={PLOT.bottom} stroke="var(--text-muted)" />{readings.map(({key, color, value}) => finite(value) && <circle key={key} cx={inspectX} cy={y(value)} r="5" fill={color} />)}<circle cx={inspectX} cy={inspectY} r="5" fill="var(--price)" /></g>}
         </g> : <text x="343" y="185" textAnchor="middle" className="chart-empty">No prices loaded. Choose a security to begin.</text>}
         {inspect !== null && <g className="chart-tooltip" aria-hidden="true" transform={`translate(${tipX} ${tipY})`}>
+          <clipPath id={`${clip}-tooltip`}><rect x="12" width={tipWidth - 136} height={tipHeight} /></clipPath>
           <rect width={tipWidth} height={tipHeight} rx="8" fill="var(--control)" stroke="var(--border)" />
           <text x="12" y="26">Date: {fullDate(chart.dates[inspect])}</text><text x="12" y="50">Adj. close: ${format(chart.prices[inspect], 4)}</text>
-          {inspectionLines.map((line, index) => <text key={line.key} x="12" y={74 + index * 24}>{line.name.length > 25 ? `${line.name.slice(0, 24)}…` : line.name}: {finite(line.sma[inspect]) ? `$${format(line.sma[inspect], 4)}` : "Unavailable"}</text>)}
+          {tipRows.map(({key, name, value}, index) => <g key={key}>
+            <text x="12" y={74 + index * 24} clipPath={`url(#${clip}-tooltip)`}>{name}</text>
+            <text x={tipWidth - 12} y={74 + index * 24} textAnchor="end">{finite(value) ? `$${format(value, 4)}` : "Unavailable"}</text>
+          </g>)}
         </g>}
         <rect className="plot-interaction" x={PLOT.left} y={PLOT.top} width={PLOT.width} height={PLOT.height} fill="transparent" />
       </svg>
       <div className="chart-legend"><span><i style={{ background: "var(--price)" }} />Adj. close{chart.currency ? ` (${chart.currency})` : ""}</span><span><svg viewBox="-12 -12 24 24" className="legend-plus" aria-hidden="true"><path d={PLUS} fill="var(--text-muted)" stroke="#000" strokeWidth=".9" /></svg>upward crossings</span>{lines.map((line) => <span key={line.key}><i style={{ background: line.color }} />{line.name}</span>)}</div>
-      {inspect !== null && <div className="chart-inspection" role="status" aria-live="polite"><strong>{fullDate(chart.dates[inspect])}</strong><span>Adj. close: ${format(chart.prices[inspect], 4)}</span>{inspectionLines.map((line) => <span key={line.key}>{line.name}: {finite(line.sma[inspect]) ? `$${format(line.sma[inspect], 4)}` : "Unavailable (warm-up/gap)"}</span>)}</div>}
+      {inspect !== null && <div className="chart-inspection" role="status" aria-live="polite"><strong>{fullDate(chart.dates[inspect])}</strong><span>Adj. close: ${format(chart.prices[inspect], 4)}</span>{readings.map(({key, name, value}) => <span key={key}>{name}: {finite(value) ? `$${format(value, 4)}` : "Unavailable (warm-up/gap)"}</span>)}</div>}
       <p className="small chart-touch-hint">Drag one finger to inspect closing and SMA values. Pinch with two fingers to zoom.</p>
     </div>
     {active?.history_start && <p className="history-caption">Calculated from {historyLabel(active)} · dimmed prices were not used</p>}

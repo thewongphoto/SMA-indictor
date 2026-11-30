@@ -53,6 +53,7 @@ def main():
                 page.get_by_role('button',name='Save',exact=True).wait_for(timeout=60000)
                 page.get_by_role('button',name='Save',exact=True).click()
                 expect(page.get_by_role('button',name='Saved',exact=True)).to_be_visible()
+                page.get_by_role('dialog',name='Saved SMA lines',exact=True).get_by_role('button',name='Close').click()
                 visitor=browser.new_context()
                 assert visitor.request.get('http://127.0.0.1:3111/api/state').status==401
                 assert visitor.request.post('http://127.0.0.1:3111/api/line',data={'id':1,'custom_name':'unauthorized'}).status==401

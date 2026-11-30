@@ -1,13 +1,14 @@
 # Release history
 
-Current Crosspoints Android source is **0.20.1**, with Android release tag
-**apk-v0.20.1**. The iPhone web source is **0.20.0**.
+Current Crosspoints Android source is **0.20.2**, with Android release tag
+**apk-v0.20.2**. The iPhone web source is **0.20.1**.
 A tag or source commit does not prove native compilation passed.
 Check the [Android workflow](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml)
 for the run matching the desired tag and its downloadable artifact.
 
 | Version | Changes retained in the current app |
 | --- | --- |
+| Android 0.20.2 / iPhone web 0.20.1 | The post-save drawer puts Edit beside each SMA name and above the push toggle and opens the existing rename and colour editor. Chart inspection shows the exact daily close and every plotted SMA value, omitting hidden lines. |
 | Android 0.20.1 | Fixes cutoff prices and diagonal artifacts in long chart strokes, retains full stroke opacity when dates change, and shows the branded portrait until the first app frame. Home reuses cached quote summaries and keeps its cards during routine refreshes. Charts previews and saves an unused colour for new SMAs, labels the new-target card, and shows the period and target below custom line names. |
 | 0.20.0 | Renames the app to Crosspoints on Android and iPhone web: launcher/Home Screen names, welcome/loading copy, browser metadata, diagnostics and test/owner-email branding. Keeps the icon, package/signing identities, stored parameters, notification keys and existing API address. Adds a domain migration guide; the new domain still requires assignment in the owner’s Vercel account. |
 | Android 0.19.2 | Replaces the reduced guide with the full Charts UI and introduction/Finish action: price/change/status, axes/legend/inspection, range and frequency/history controls, full backtest values/contributions/gain bars/random statistic/disclaimer and crossing list. Uses an isolated temporary lesson model; Finish/Back/cancel preserve real analysis, saved lines and alert settings. Adds native/browser guide observations over identical controlled prices. Web remains 0.19.1; calculation and notification rules are unchanged. |

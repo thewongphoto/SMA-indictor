@@ -11,7 +11,7 @@ plots dividend/split-adjusted closes and compares three investment strategies.
 
 | Platform | Current status |
 | --- | --- |
-| Android | Signed release APK distribution through GitHub Actions. Source version **0.21.0**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
+| Android | Signed release APK distribution through GitHub Actions. Source version **0.21.1**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
 | Mac / desktop | Active Kivy app with real data and persistent local storage. |
 | iPhone web | Version **0.21.0**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
 

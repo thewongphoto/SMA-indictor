@@ -43,8 +43,20 @@ if operation == os.environ.get("SMA_APT_TEST_FAIL"):
             script.chmod(0o755)
 
     def run_installer(self, fail=""):
+        sdk = self.root / "android-sdk"
+        manager = sdk / "cmdline-tools/latest/bin/sdkmanager"
+        manager.parent.mkdir(parents=True)
+        manager.write_text("#!/bin/sh\nexit 1\n")
+        manager.chmod(0o755)
+        for path in ("platforms/android-35/android.jar", "build-tools/35.0.0/aidl",
+                     "build-tools/38.0.0-rc2/aidl", "platform-tools/adb", "licenses/android-sdk-license"):
+            tool = sdk / path
+            tool.parent.mkdir(parents=True, exist_ok=True)
+            tool.touch(mode=0o755)
         environment = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
-                           TMPDIR=str(self.root), SMA_APT_TEST_CALLS=str(self.calls),
+                           ANDROID_HOME=str(sdk), RUNNER_TEMP=str(self.root),
+                           TMPDIR=str(self.root), GITHUB_ENV=str(self.root / "github-env"),
+                           SMA_APT_TEST_CALLS=str(self.calls),
                            SMA_APT_TEST_FAIL=fail)
         result = subprocess.run(["bash", str(ROOT / "scripts/install_android_deps.sh")],
                                 env=environment, text=True, capture_output=True)
@@ -74,8 +86,28 @@ if operation == os.environ.get("SMA_APT_TEST_FAIL"):
                            "Acquire::https::Timeout=20"):
                 self.assertIn(option, call["args"])
         self.assertEqual(calls[0]["list_files"], ["partial"])
-        for package in ("libtinfo5", "cmake", "xvfb", "libegl1", "libmtdev1", "xclip"):
+        for package in ("libtinfo5", "cmake", "xvfb", "libegl1", "libmtdev1", "xclip", "ant"):
             self.assertIn(package, calls[1]["args"])
+
+    def test_buildozer_uses_packaged_ant_and_stable_sdk_on_ci(self):
+        from configparser import ConfigParser
+        result, _ = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        env = dict(line.split("=", 1) for line in (self.root / "github-env").read_text().splitlines())
+        self.assertEqual(env["APP_ANDROID_ANT_PATH"], "/usr/share/ant")
+        self.assertEqual(env["APP_ANDROID_SKIP_UPDATE"], "True")
+        sdk = Path(env["APP_ANDROID_SDK_PATH"])
+        self.assertTrue((sdk / "tools/bin/sdkmanager").is_file())
+        self.assertTrue((sdk / "platforms/android-35/android.jar").is_file())
+        self.assertTrue((sdk / "build-tools/35.0.0/aidl").is_file())
+        self.assertFalse((sdk / "build-tools/38.0.0-rc2").exists())
+        # Buildozer only applies environment overrides to existing spec keys.
+        config = ConfigParser()
+        config.read(ROOT / "buildozer.spec")
+        self.assertEqual(config["app"]["android.ant_path"], "")
+        self.assertEqual(config["app"]["android.sdk_path"], "")
+        self.assertFalse(config.getboolean("app", "android.skip_update"))
+        self.assertEqual(config["app"]["android.api"], "35")
 
     def test_failed_update_stops_before_install_and_preserves_the_apt_exit_status(self):
         result, calls = self.run_installer("update")
@@ -85,6 +117,7 @@ if operation == os.environ.get("SMA_APT_TEST_FAIL"):
 
     def test_failed_package_download_is_not_reported_as_success(self):
         result, calls = self.run_installer("install")
+        self.assertFalse((self.root / "github-env").exists())
         self.assertEqual(result.returncode, 100)
         self.assertEqual(len(calls), 2)
 

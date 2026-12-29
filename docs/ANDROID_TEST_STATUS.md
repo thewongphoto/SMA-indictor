@@ -1,9 +1,18 @@
 # Validation and build status
 
-Current source is **0.21.0**. The matching Android build tag is **apk-v0.21.0**.
+Current source is **0.21.1**. The matching Android build tag is **apk-v0.21.1**.
 Native build completion must be checked in
 [GitHub Actions](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml).
 A published tag or uploaded diagnostic ZIP alone does not prove an APK exists.
+
+## Android 0.21.1
+
+Both 0.21.0 attempts passed the Android UI checks. One failed downloading
+Apache Ant. The retry reached SDK setup, where Buildozer requested a malformed
+preview package name. The new tag uses Ubuntu's signed Ant package and stable
+Android Build Tools 35.0.0 with API 35. Local builds keep their existing SDK
+defaults. The application changes are the same as in the 0.21.0 review below.
+Verify the signed artifact for the current tag in the linked workflow.
 
 ## Android and iPhone web 0.21.0
 

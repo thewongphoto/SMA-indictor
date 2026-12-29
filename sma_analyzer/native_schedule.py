@@ -18,7 +18,20 @@ def configuration(store,provider,directory):
     return {"schema":2,"directory":str(directory),"regions":regions,"jobs":jobs,"schedules":specs}
 
 
-def sync_schedules(store,provider,platform_name):
+def line_delivery(line, settings, phone):
+    """A switch is a preference. Eligibility also requires a master switch and a working schedule."""
+    if not line.push_enabled:
+        return "Line alerts off"
+    kinds = ("buy", "monitor", "monitor_start")
+    selected = [kind for kind in kinds if line.alert_enabled(kind)]
+    if not selected:
+        return "Choose a signal in Alerts"
+    if not any(getattr(settings, "phone_" + kind) for kind in selected):
+        return "Enable a signal in Settings"
+    return phone
+
+
+def sync_schedules(store,provider,platform_name,report=None):
     if not hasattr(provider,"cache"):
         return "Scheduled checks apply to saved market-data SMAs."
     config=configuration(store,provider,store.path.parent)
@@ -33,6 +46,13 @@ def sync_schedules(store,provider,platform_name):
             if event["status"] in ("failed","blocked"):
                 failures.append(event["detail"])
         error=bridge.takeLastError(context)
+        if report:
+            if not bridge.notificationsAllowed(context):
+                report("Enable in Android Settings")
+            elif failures or error:
+                report("Check schedule in Settings")
+            else:
+                report("Alerts ready" if config["jobs"] else "No checks scheduled")
         if error:
             event=json.loads(error)
             provider.cache.operation("notification-scheduler","Android","failed",event["detail"],now=event["at"]/1000)

@@ -1,9 +1,26 @@
 # Validation and build status
 
-Current source is **0.20.2**. The matching Android build tag is **apk-v0.20.2**.
+Current source is **0.21.0**. The matching Android build tag is **apk-v0.21.0**.
 Native build completion must be checked in
 [GitHub Actions](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml).
 A published tag or uploaded diagnostic ZIP alone does not prove an APK exists.
+
+## Android and iPhone web 0.21.0
+
+Local validation passed 371 Python tests, the 12 Android UI gates, the
+additional Yahoo transport fixture, the production web build, 38 JavaScript
+tests, the isolated PostgreSQL checks, nine browser suites and the builder
+comparison. The slow-frame logo check passed on rerun with less CPU contention.
+The browser login test now verifies Secure session cookies through Chromium
+because the separate Playwright request client omits them on HTTP loopback.
+
+See the [phone review](PLATFORM_RELEASES.md#android-and-iphone-web-0210)
+for the controlled test journeys. On a physical phone, update over the previous
+install, open a renamed line, confirm saved alert settings, and test delivery
+with the app closed. Check a live refresh and compare the currency and market
+session against the last completed trading day.
+
+## Previous versions
 
 Android 0.20.2 and iPhone web 0.20.1 reuse their Charts rename and colour
 editor in the saved SMA list that opens after Save. The release

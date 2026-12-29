@@ -53,9 +53,12 @@ def watchlist(model, library=None, snapshots=None):
         last = prices[-1] if prices else None
         previous = prices[-2] if len(prices) > 1 else None
         change = (last / previous - 1) * 100 if last is not None and previous else None
+        stale = live and (not prices or (hasattr(provider, "quote_stale") and
+                          provider.quote_stale(security, versions[counter][0])))
         cards.append(dict(counter=counter, security=security, lines=lines, states=states,
                           below=sum(value == 'Below' for value in states.values()), price=last, change=change,
-                          date=date, currency=currency, stale=False))
+                          date=date, currency=currency, stale=stale,
+                          refresh_failed=counter in getattr(provider, "failed_refreshes", ())))
     snapshots.clear()
     snapshots.update(current)
     return sorted(cards, key=lambda card: (not card['below'], card['security'].name.casefold()))

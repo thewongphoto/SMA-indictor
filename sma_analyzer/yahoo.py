@@ -201,6 +201,7 @@ class YahooMarketDataProvider:
         self.now = now or (lambda: datetime.now(UTC))
         self._lock = threading.RLock()
         self.last_warning = ""
+        self.failed_refreshes = set()
         self._health_checked = False
         self._health_result = None
         for security in cache.securities():
@@ -293,9 +294,13 @@ class YahooMarketDataProvider:
         bars = self.cache.recent_bars(security.key, count)
         return adjusted_prices(bars), bars[-1]['date'] if bars else ''
 
+    def quote_stale(self, security, fetched):
+        return (security.key in self.failed_refreshes or fetched is None or
+                fetched < latest_due(security.region, self.now()).timestamp())
+
     def cached_data(self, security):
         _, fetched, _ = self.cache.history(security.key)
-        stale = fetched is None or fetched < latest_due(security.region, self.now()).timestamp()
+        stale = self.quote_stale(security, fetched)
         data = self._dataset(security, stale=stale)
         self.cache.operation("history",security.symbol,"cache_hit","Persisted dividend-adjusted chart; no HTTP request.")
         return data
@@ -309,7 +314,7 @@ class YahooMarketDataProvider:
             old_adjusted = adjusted_history_available(old)
             now = self.now()
             self.last_warning = ""
-            if old_adjusted and not force and fetched >= latest_due(security.region, now).timestamp():
+            if old_adjusted and not force and not self.quote_stale(security, fetched):
                 self.cache.operation("history",security.symbol,"cache_hit","Persisted dividend-adjusted history; no HTTP request.")
                 return self._dataset(security)
             # Older cache rows already contain both columns when available.
@@ -364,10 +369,12 @@ class YahooMarketDataProvider:
                 adjusted_prices(bars)
                 self.cache.merge_history(security, bars, now.timestamp(), replace=bool(full))
                 register_security(security)
+                self.failed_refreshes.discard(security.key)
                 return self._dataset(security)
             except Exception as error:
                 warning = str(error) if isinstance(error, MarketDataError) else public_error(error)
                 self.last_warning = warning
+                self.failed_refreshes.add(security.key)
                 self.cache.operation("history-result", security.symbol, "stale" if old_adjusted else "failed", warning)
                 if old_adjusted and not strict:
                     return self._dataset(security, stale=True)

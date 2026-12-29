@@ -8,7 +8,7 @@ const PLUS = "M-3-10H3V-3H10V3H3V10H-3V3H-10V-3H-3Z";
 function Arrow({ direction }) {
   return <svg className="change-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d={direction < 0 ? "M0 1H12L6 11Z" : direction > 0 ? "M0 11H12L6 1Z" : "M0 5H12V7H0Z"} fill="currentColor" /></svg>;
 }
-export default function Chart({ chart }) {
+export default function Chart({ chart, quoteStatus }) {
   const count = chart.prices.length;
   const calendarDates = chart.preview ? [] : chart.dates;
   const [range, setRange] = useState("1Y"), [bounds, setBounds] = useState(() => presetBounds(count, calendarDates, "1Y")), [inspect, setInspect] = useState(null);
@@ -91,11 +91,18 @@ export default function Chart({ chart }) {
   return <section className="chart-section">
     <div className="chart-identity"><CompanyLogo security={chart.security} /><strong>{chart.security.name}</strong></div>
     <div className="price">{finite(latest) ? `$${format(latest)}` : "—"}</div>
+    {quoteStatus}
     <div className={`chart-change ${direction < 0 ? "negative" : direction > 0 ? "positive" : "muted"}`}>
       {change ? <><span><Arrow direction={direction} />${format(Math.abs(change.delta))}</span><span className="change-percent"><Arrow direction={direction} />{format(Math.abs(change.percent))}%</span></> : <span>No comparable closes</span>}
       <small className="change-period">{range === "Custom" ? `${fullDate(chart.dates[lo])} – ${fullDate(chart.dates[hi])}` : range === "Max" ? "ALL HISTORY" : `PAST ${range}`}</small>
     </div>
-    {active && <div className="card status"><strong>Price is {active.state === "On line" ? "on" : active.state.toLowerCase()} its {active.period}-day line</strong><p>{crossingDate ? `It crossed above on ${fullDate(crossingDate)}. ` : ""}This line has been crossed upward about {active.frequency.toFixed(1)} times a year{active.history_start ? ` between ${active.history_start.slice(0,4)} and ${active.history_end.slice(0,4)}`:""}.</p></div>}
+    {active && <div className="card status">
+      <strong>{active.state === "Unknown" ? "Line status unavailable" :
+        `Price is ${active.state === "On line" ? "on" : active.state.toLowerCase()} its ${active.period}-day line`}</strong>
+      {crossingDate && <p>It crossed above on {fullDate(crossingDate)}.</p>}
+      <FrequencyMatch result={active} saved={chart.lines.some(line =>
+        line.period === active.period && line.target_frequency === active.target && sameHistory(line, active))} />
+    </div>}
     <div className="card chart-panel">
       <p className="chart-caption">{chart.preview ? "Example daily prices" : `${chart.currency || ""} adjusted daily close`}<br />{chart.preview ? "Simulated data" : "Dividends and splits included"}</p>
       <svg className="chart-plot" ref={svg} viewBox="0 0 640 430" role="img" aria-label="Adjusted daily closing prices and saved SMA lines"
@@ -120,7 +127,7 @@ export default function Chart({ chart }) {
           <text x="343" y="416" textAnchor="middle">Date</text><text transform="translate(17 185) rotate(-90)" textAnchor="middle">Price</text>
         </g>}
         {extrema ? <g clipPath={`url(#${clip})`}>
-          {paths.map((line) => <path key={line.key} data-series={line.key} d={line.path} fill="none" stroke={line.color} strokeWidth={line.key === "price" ? 2.4 : line.period === active?.period && sameHistory(line,active) ? 3.2 : 2} />)}
+          {paths.map((line) => <path key={line.key} data-series={line.key} d={line.path} fill="none" stroke={line.color} strokeDasharray={line.preview ? "12 8" : undefined} strokeWidth={line.key === "price" ? 2.4 : line.period === active?.period && sameHistory(line,active) ? 3.2 : 2} />)}
           {lines.flatMap((line) => (line.events || []).map((event, index) => {
             const at = event.position ?? event.index;
             return at >= start && at <= end && finite(event.price) ? <path data-crossing={line.key} data-position={at} key={`${line.key}-${index}`} d={PLUS} transform={`translate(${x(at)} ${y(event.price)})`} fill={line.color} stroke="#000" strokeWidth=".9" /> : null;
@@ -143,7 +150,7 @@ export default function Chart({ chart }) {
         </g>}
         <rect className="plot-interaction" x={PLOT.left} y={PLOT.top} width={PLOT.width} height={PLOT.height} fill="transparent" />
       </svg>
-      <div className="chart-legend"><span><i style={{ background: "var(--price)" }} />Adj. close{chart.currency ? ` (${chart.currency})` : ""}</span><span><svg viewBox="-12 -12 24 24" className="legend-plus" aria-hidden="true"><path d={PLUS} fill="var(--text-muted)" stroke="#000" strokeWidth=".9" /></svg>upward crossings</span>{lines.map((line) => <span key={line.key}><i style={{ background: line.color }} />{line.name}</span>)}</div>
+      <div className="chart-legend"><span><i style={{ background: "var(--price)" }} />Adj. close{chart.currency ? ` (${chart.currency})` : ""}</span><span><svg viewBox="-12 -12 24 24" className="legend-plus" aria-hidden="true"><path d={PLUS} fill="var(--text-muted)" stroke="#000" strokeWidth=".9" /></svg>upward crossings</span>{lines.map((line) => <span key={line.key}><i style={{ background: line.preview ? `repeating-linear-gradient(90deg, ${line.color} 0 6px, transparent 6px 9px)` : line.color }} />{line.name}{line.preview ? " · Preview" : " · Saved"}</span>)}</div>
       {inspect !== null && <div className="chart-inspection" role="status" aria-live="polite"><strong>{fullDate(chart.dates[inspect])}</strong><span>Adj. close: ${format(chart.prices[inspect], 4)}</span>{readings.map(({key, name, value}) => <span key={key}>{name}: {finite(value) ? `$${format(value, 4)}` : "Unavailable (warm-up/gap)"}</span>)}</div>}
       <p className="small chart-touch-hint">Drag one finger to inspect closing and SMA values. Pinch with two fingers to zoom.</p>
     </div>
@@ -151,4 +158,18 @@ export default function Chart({ chart }) {
     <div className="segments ranges">{ranges(count, calendarDates).map((value) => <button key={value} aria-pressed={range === value} disabled={!count} onClick={() => preset(value)}>{value}</button>)}</div>
     {range === "Custom" && <button className="text chart-zoom-reset" onClick={() => preset(baseRange.current)}>Zoom out</button>}
   </section>;
+}
+
+function FrequencyMatch({ result, saved }) {
+  const actual = result.frequency.toFixed(1);
+  const gap = Math.round(result.target * 10 - Number(actual) * 10) / 10;
+  return <div className="frequency-match">
+    <div>{saved ? "Saved line" : "Closest match"} · Upward crossings per year</div>
+    <div className="frequency-values">
+      <span>Target<b>{result.target}</b></span>
+      <span>Historical average<b>{actual}</b></span>
+    </div>
+    <strong>{gap ? `${Math.abs(gap).toFixed(1)} ${gap > 0 ? "fewer" : "more"} per year` : "Matches to one decimal"}</strong>
+    <span> · Counts vary by year.{result.history_start ? ` Based on ${historyLabel(result)}.` : ""}</span>
+  </div>;
 }

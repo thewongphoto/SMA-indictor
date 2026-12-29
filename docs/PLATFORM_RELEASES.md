@@ -232,3 +232,26 @@ appear below the plot when the tooltip is too short. The Android history and
 flow fixtures cover touch and drawer interactions. The Chromium/WebKit history
 fixtures cover editing/cancellation at phone sizes, and the WebKit chart
 fixture checks four plotted lines and visibility changes.
+
+## Android and iPhone web 0.21.0
+
+Review scope includes the native Kivy phone layouts, Chromium and WebKit with
+controlled market data. These checks exercise UI and storage. Physical-device
+notification delivery and live market availability require separate checks.
+
+| Journey | What to verify |
+| --- | --- |
+| Find a security | Typing does not submit. A failed selection offers Retry for that security and a route to the matches. Retrying downloads history once. Back ignores late results. |
+| Edit a target | Start at 12, change to 4, and confirm Save stays blocked until recalculation. Web keeps the old result labelled and offers Discard edit. Android clears the invalid result. Check Custom, frozen dates, cancellation, Update and Save as new. |
+| Read a chart | Target, historical average and gap refer to the calculation window. With the web fixture, 12 and 4.8 give 7.2 fewer per year even after selecting Max. A new preview is dashed and labelled. Saving as new retains its colour. Hidden lines stay out of inspection. |
+| Small screens | At 320 the seven chart ranges wrap to two rows. At 390 they fit in one. Inspect a close and several SMAs, zoom, reset and confirm the backtest period stays independent. |
+| Refresh a quote | Check session and currency, retain cached prices on failure and retry the affected ticker. Android uses the scheduled refresh boundary. Web also marks offline and over-24-hour downloads as cached. |
+| Check alerts | Compare Home, the saved drawer and Alerts. Line and global options determine eligibility. Android uses system permission, the channel and the native scheduler. iPhone requires Home Screen installation, permission, a configured server and completed sync. |
+| Recover a line | Archive the last line, undo it immediately and switch tabs. Confirm the name, colour and settings survive. After restarting with no active lines, Home still links to the archive. |
+
+Run the native workflow gates, including history, redesign and the offline
+library fixture. The browser history suite also runs the phone journey in
+`scripts/smoke_audit_web.py` on a fresh profile for each engine. Compare
+the builder reports using `scripts.check_builder_parity`. Existing installation,
+signup, alert scheduling rules and investment comparison calculations remain
+unchanged. Vercel serves iPhone. Only Android gets an APK tag.

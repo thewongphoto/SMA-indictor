@@ -11,11 +11,16 @@ plots dividend/split-adjusted closes and compares three investment strategies.
 
 | Platform | Current status |
 | --- | --- |
-| Android | Signed release APK distribution through GitHub Actions. Source version **0.20.2**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
+| Android | Signed release APK distribution through GitHub Actions. Source version **0.21.0**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
 | Mac / desktop | Active Kivy app with real data and persistent local storage. |
-| iPhone web | Version **0.20.1**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
+| iPhone web | Version **0.21.0**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
 
-A published tag requests a build; it does not establish that an APK is ready.
+In 0.21.0, Charts compares the target with the historical crossing rate and
+marks unsaved lines with dashes. Home shows the price date, highlights cached
+quotes and offers Undo after archiving. Alert labels explain the next setup step.
+See the [phone review](docs/PLATFORM_RELEASES.md#android-and-iphone-web-0210).
+
+A published tag requests a build. Check its result before installing.
 Check the [Android workflow](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml)
 for a successful run and download its **sma-android-test** artifact.
 

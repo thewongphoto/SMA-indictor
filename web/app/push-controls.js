@@ -1,26 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { enablePush, disablePush, syncPush, testPush } from "./push-client";
 import { remote } from "./local-service";
-export default function PushControls({ push = {}, storage, onChange }) {
-  const [config, setConfig] = useState(null),
-    [message, setMessage] = useState(""),
+export default function PushControls({ push = {}, storage, onChange, config, device }) {
+  const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
-    [installed, setInstalled] = useState(true),
     [runs, setRuns] = useState(null);
-  useEffect(() => {
-    remote("push/public-config")
-      .then(setConfig)
-      .catch((error) => setMessage(error.message));
-    const ios =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    setInstalled(
-      !ios ||
-        matchMedia("(display-mode: standalone)").matches ||
-        Boolean(navigator.standalone),
-    );
-  }, []);
   async function act(action) {
     setBusy(true);
     setMessage("");
@@ -45,14 +30,20 @@ export default function PushControls({ push = {}, storage, onChange }) {
   return (
     <section className="card">
       <h2>Alerts for this phone</h2>
-      {!installed ? (
+      {!device?.installed ? (
         <>
           <p>
             On iPhone, open Safari, tap Share → Add to Home Screen, then open
             that app to enable notifications. Requires iOS 16.4 or later.
           </p>
         </>
-      ) : !config?.ready ? (
+      ) : !device.supported ? (
+        <p>Web Push is unavailable here. Use a supported browser or the iPhone Home Screen app.</p>
+      ) : device.permission === "denied" ? (
+        <p>Allow notifications for Crosspoints in phone settings, then return here to enable alerts.</p>
+      ) : !config ? (
+        <p>Checking notification setup. If offline, reconnect and reopen Alerts.</p>
+      ) : !config.ready ? (
         <>
           <p>
             Finish server setup to receive notifications while the app is
@@ -63,8 +54,8 @@ export default function PushControls({ push = {}, storage, onChange }) {
       ) : (
         <>
           <p>
-            {push.enabled
-              ? "Notifications are enabled for this phone. The server checks your synced lines at the scheduled times."
+            {push.enabled && device.permission === "granted"
+              ? push.pending || !push.last_synced ? "Saved preferences need to sync before the server can use them." : "This phone is set up. Only eligible, synced lines can send alerts."
               : "Turn on notifications to receive scheduled research alerts while the app is closed."}
           </p>
           <button

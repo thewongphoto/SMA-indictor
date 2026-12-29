@@ -1,6 +1,6 @@
 # Current app behaviour and calculation rules
 
-Current Android/desktop source: **0.20.2**; iPhone web: **0.20.1**. Native iPhone
+Current Android/desktop source: **0.21.0**; iPhone web: **0.21.0**. Native iPhone
 releases are paused; [the Vercel/PWA app supports local Python and configurable Web Push](docs/PRIVATE_IPHONE_INSTALLATION.md).
 This document describes the current app, including its material limitations.
 
@@ -108,8 +108,9 @@ Android draws long series in overlapping open batches to fit Kivy's line index
 limits. The last downloaded trading day is drawn, and touch inspection uses the
 original daily closes and SMA. Home reuses the latest cached window needed for
 each saved period, without rereading all prices when returning to the tab.
-New SMA previews account for the actual colours of visible and hidden saved
-lines. Saving keeps that colour. The Charts Saved lines list identifies each
+A dashed line marked Preview uses its future colour. New lines account for the
+colours of visible and hidden saved lines. Save as a new line keeps the preview
+colour and makes the stroke solid. Update keeps the existing line's colour. The Charts Saved lines list identifies each
 line's target and shows its numerical period below a custom name.
 
 After saving a new line, Edit beside its name in the saved lines drawer opens
@@ -142,6 +143,25 @@ accordions start collapsed each launch and share expansion state during the
 session. Saving, restoring, naming, colouring and hiding lines retain their
 identities. Viewing a saved SMA opens its exact period without retuning it.
 Hidden lines can still alert when enabled. The archive keeps ten recent unsaves.
+Undo restores the last archived line for ten seconds. Empty Home links to the
+archive as long as at least one entry remains.
+
+From 0.21.0, Charts shows target and historical upward crossings per year
+together. The gap uses the displayed one-decimal average and stays fixed as
+you zoom. A changed target requires a fresh calculation before saving. The
+web app also lets you discard pending target and date changes.
+
+Home and Charts show the currency and session of the adjusted close. A failed
+download keeps any usable prices and offers a retry for the same security.
+Android checks the latest scheduled refresh time. Web flags a cached quote
+after 24 hours or when offline. A successful check can return the same
+session after a market closure. When choosing a search match fails, Retry
+downloads its history again without repeating the search.
+
+Alert status combines saved preferences with global signal settings. Android
+checks permission and the native schedule. The web app checks installation,
+permission, server setup and sync. Ready describes the device configuration.
+Delivery still depends on the service and the phone's notification policy.
 
 From 0.19.1, Charts orders Signals per year (including the history input and
 calculation action) before Saved lines on both platforms. Android's extra
@@ -163,6 +183,7 @@ only from Library. The guided example uses **Vanguard S&P 500 ETF (VOO)**,
 initially 4/year and Max, independently of the selected security.
 
 Charts use 3M/6M/9M/1Y/3Y/5Y/Max presets (unavailable longer ranges are omitted).
+On narrow phones the range buttons wrap to keep all options visible.
 One-finger movement inspects the nearest visible EOD point. Two fingers pinch
 continuously; lifting one ends the gesture without an extra jump. Zoom out or
 reselecting the preset restores its base range. Chart zoom does not change the

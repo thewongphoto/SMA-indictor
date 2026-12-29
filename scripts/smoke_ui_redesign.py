@@ -41,6 +41,12 @@ class RedesignSmoke(FlowSmoke):
                 assert all(button.width>=dp(44) for button in ui.tab_buttons.values())
                 if destination=='results':
                     assert ui.optimal_panel.parent is None
+                    strip = ui.timeline_selector
+                    assert all(b.width >= dp(44) and b.height >= dp(44) and b.right <= strip.right+.1
+                               for b in strip.buttons.values())
+                    if len(strip.buttons) == 7:
+                        assert len({b.y for b in strip.buttons.values()}) == (2 if width == 320 else 1)
+                    strip.export_to_png(str(out / f'ranges-{width}.png'))
                     assert ui.detail_signals.y>=ui.inline_lines.top
                 if destination=='settings':
                     assert not any(getattr(w,'text','')=='MARKET DATA' for w in ui.settings_content.walk())
@@ -85,6 +91,10 @@ class RedesignSmoke(FlowSmoke):
         for kind in ('buy','monitor','monitor_start'):
             assert (line.id,kind) in ui.alert_switches
             assert ui.alert_switches[(line.id,kind)].width>=dp(44) and ui.alert_switches[(line.id,kind)].height>=dp(44)
+        ui.report_delivery('Enable in Android Settings')
+        assert ui.line_status(ui.model.store.get_line(line.id)) == 'Enable in Android Settings'
+        ui.report_delivery('Alerts ready')
+        assert ui.line_status(ui.model.store.get_line(line.id)) == 'Alerts ready'
         ui.alert_switches[(line.id,'buy')].dispatch('on_release')
         yield from self.frames()
         stored=ui.model.store.get_line(line.id)
@@ -93,6 +103,7 @@ class RedesignSmoke(FlowSmoke):
         ui.alert_switches[(line.id,'phone')].active=False
         yield from self.frames()
         assert ui.alert_switches[(line.id,'monitor')].disabled
+        assert ui.line_status(ui.model.store.get_line(line.id)) == 'Line alerts off'
         ui.export_to_png(str(out/'alerts-line-types.png'))
         ui.select_tab('results');yield from self.frames()
         original=ui.model.store.get_line(line.id)
@@ -113,7 +124,13 @@ class RedesignSmoke(FlowSmoke):
         assert not ui.rename_popup._is_open and line.id not in {x.id for x in ui.model.saved_lines()}
         archived=ui.model.archive_lines()[0]
         assert archived.custom_name==original.custom_name
-        ui.model.store.restore(archived.id);ui.refresh();yield from self.frames()
+        assert ui.result_undo.parent is ui.results_toolbar
+        ui.select_tab('library');yield from self.frames()
+        assert ui.home_undo.parent is ui.library_content
+        if not ui.model.library_lines():
+            assert ui.library_archive_button.parent is ui.library_content
+        ui.home_undo.dispatch('on_release');yield from self.frames()
+        assert not ui.undo_line
         restored=next(x for x in ui.model.saved_lines() if x.custom_name==original.custom_name)
         assert replace(restored,id=original.id)==original
         assert ui.model.store.line_color_index(restored)==color

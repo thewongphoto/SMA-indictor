@@ -3,7 +3,7 @@ import {HistoryRow} from "./history-picker";
 import CompanyLogo from "./company-logo";
 
 // The builder and chart edit the same target, just as Android's two controls do.
-export default function TargetPreference({ security, onSecurity, target, custom, onTarget, onCustom, onOptimize, disabled, calendar, data, history, onHistory, stale }) {
+export default function TargetPreference({ security, onSecurity, target, custom, onTarget, onCustom, onOptimize, disabled, calendar, data, history, onHistory, stale, onDiscard }) {
   return (
     <section className={`card target-preference${security ? " preference-builder" : ""}`}>
       {security && <>
@@ -30,6 +30,7 @@ export default function TargetPreference({ security, onSecurity, target, custom,
         {calendar && <p className="small">1 year = 365 calendar days, including weekends and holidays.</p>}
         <HistoryRow data={data} value={history} onOpen={onHistory}/>
         <button className="primary" disabled={disabled}>{stale ? "Recalculate for" : "Find best SMA for"} {target} signals / year</button>
+        {stale && <button className="text" type="button" onClick={onDiscard}>Discard edit</button>}
       </form>
       <p className="small center">Matches signal frequency, not profit.</p>
     </section>

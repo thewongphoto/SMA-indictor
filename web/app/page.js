@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Chart from "./chart";
+import QuoteStatus from "./quote-status";
 import Signup from "./signup";
 import Dialog from "./dialog";
 import { localApi, remote } from "./local-service";
+import { alertStatus, phoneState, signalTypes as LINE_SIGNAL_TYPES } from "../lib/alert-status";
 import PushControls from "./push-controls";
 import { syncPush } from "./push-client";
 import { stored } from "./cache";
@@ -44,17 +46,6 @@ function MotionLogo() {
     </div>
   );
 }
-// Per-line signal type field, its master setting key, and the shared app title.
-const LINE_SIGNAL_TYPES = [
-  ["alert_buy", "phone_buy", "Buy signal"],
-  ["alert_monitor", "phone_monitor", "Impending buy signal (End of trading)"],
-  [
-    "alert_start",
-    "phone_monitor_start",
-    "Impending buy signal (Start of trading)",
-  ],
-];
-
 function Toggle({ checked, onChange, label, disabled = false }) {
   return (
     <button
@@ -70,7 +61,7 @@ function Toggle({ checked, onChange, label, disabled = false }) {
   );
 }
 
-function SavedLinesSheet({ lines, onClose, onEdit, onAlerts, scrollPosition }) {
+function SavedLinesSheet({ delivery, lines, onClose, onEdit, onAlerts, scrollPosition }) {
   const sheet = useRef(null);
   useEffect(() => { sheet.current.scrollTop = scrollPosition.current; }, [scrollPosition]);
 
@@ -99,6 +90,7 @@ function SavedLinesSheet({ lines, onClose, onEdit, onAlerts, scrollPosition }) {
               <Toggle checked={line.push_enabled} label={`Push notifications for ${line.name}`}
                 onChange={(enabled) => onAlerts(line, enabled)} />
             </div>
+            <p className="delivery">{delivery(line)}</p>
           </div>
         ))}
       </section>
@@ -114,7 +106,8 @@ export default function App() {
     [state, setState] = useState(defaultState),
     [ready, setReady] = useState(false),
     [loading, setLoading] = useState(true);
-  const [error, setError] = useState(""),
+  const [error, setErrorText] = useState(""),
+    [retry, setRetry] = useState(null),
     [offline, setOffline] = useState(false),
     [expanded, setExpanded] = useState({}),
     [query, setQuery] = useState(""),
@@ -123,11 +116,14 @@ export default function App() {
     [searching, setSearching] = useState(false);
   const [chart, setChart] = useState(null),
     [builder, setBuilder] = useState(null),
+    [checkingPrice, setCheckingPrice] = useState(""),
     [priceHistory,setPriceHistory]=useState(historyOf()),
     [historyPicker,setHistoryPicker]=useState(false),
     [editingLine,setEditingLine]=useState(null),
     [saveChoice,setSaveChoice]=useState(false),
     [saving, setSaving] = useState(false),
+    [archived, setArchived] = useState(null),
+    [restoring, setRestoring] = useState(false),
     [savedLines, setSavedLines] = useState(false),
     [target, setTarget] = useState(12),
     [custom, setCustom] = useState(false),
@@ -140,6 +136,33 @@ export default function App() {
     [events, setEvents] = useState([]),
     [keyboard, setKeyboard] = useState(false),
     [standalone, setStandalone] = useState(false);
+  const [device, setDevice] = useState(null);
+  const [pushConfig, setPushConfig] = useState(null);
+  const checkSetup = state.storage === "local" && (state.cards.length > 0 || tab === "alerts");
+  useEffect(() => {
+    const update = () => setDevice(phoneState());
+    update();
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [state.push?.enabled, tab]);
+  useEffect(() => {
+    if (!checkSetup || offline) return;
+    let active = true;
+    remote("push/public-config")
+      .then(value => { if (active) setPushConfig(value); })
+      .catch(() => { if (active) setPushConfig(null); });
+    return () => { active = false; };
+  }, [checkSetup, offline, tab === "alerts"]);
+  useEffect(() => {
+    if (!archived) return;
+    const timer = setTimeout(() => setArchived(null), 10000);
+    return () => clearTimeout(timer);
+  }, [archived]);
+  const delivery = line => alertStatus(line, state, device && { ...device, server: pushConfig?.ready });
   const generation = useRef(0),
     jobRef = useRef(null),
     securitySearch = useRef(null),
@@ -185,6 +208,7 @@ export default function App() {
         setEdit(null);
         setSavedLines(false);
         setHistoryPicker(false);setSaveChoice(false);
+        restoreGuide();
         setGuide(false);
         setTab(event.state?.tab || "library");
         setError("");
@@ -259,7 +283,7 @@ export default function App() {
   }, [theme]);
   function navigate(next) {
     if (guide) {
-      setChart(guideReturn.current);
+      restoreGuide();
       setGuide(false);
     }
     cancel();
@@ -276,8 +300,41 @@ export default function App() {
     setError("");
     history.pushState({ tab: next }, "", `#${next}`);
   }
-  function fail(error) {
-    setError(error.message || String(error));
+  function setError(message, operation = null) {
+    setErrorText(message);
+    setRetry(operation);
+  }
+  function fail(error, operation) {
+    setError(error.message || String(error), operation);
+  }
+  async function syncWatchlist() {
+    const value = backend.current === "local" ? await localApi("state") : await api("state");
+    setState(value);
+    await stored("state", value);
+  }
+  async function retryPrice(security) {
+    if (checkingPrice || offline) return;
+    const key = security.key;
+    const token = generation.current;
+    setCheckingPrice(key);
+    setError("");
+    try {
+      // Refresh the selected security without changing its period or optimizing again.
+      const current = chart?.security.key === key ? chart : null;
+      if (current || backend.current !== "local") {
+        const next = await api("chart", { key, refresh: true, period: current?.result?.period,
+          target: current?.result?.target, ...historyOf(current?.result), horizon, years });
+        if (current && token === generation.current) {
+          setChart(next);
+          await stored(`chart:${key}:${next.result?.period || 0}:${next.result?.target || 4}${historyKey(next.result)}`, next);
+        }
+      } else await localApi("refresh-price", { key });
+      await syncWatchlist();
+    } catch (error) {
+      if (token === generation.current) fail(error);
+    } finally {
+      setCheckingPrice("");
+    }
   }
   async function openChart(security, line = null, cached = false, destination = "results") {
     const token = ++generation.current;
@@ -318,19 +375,23 @@ export default function App() {
         history.pushState({ tab: "results" }, "", "#results");
       }
       await stored(cacheKey, value);
+      if (!offline && !cached && state.cards.some(card => card.counter === security.key)) await syncWatchlist();
     } catch (e) {
-      if (token === generation.current) fail(e);
+      if (token === generation.current)
+        fail(e, { type: "history", security, line, destination });
     } finally {
       if (token === generation.current) setLoading(false);
     }
   }
-  async function search(event) {
+  async function search(event, text = query.trim()) {
     event.preventDefault();
-    const text = query.trim();
     if (!text || searching) return;
     const token = ++generation.current;
     setBuilder(null);
+    setMatches([]);
+    setSubmitted("");
     setSearching(true);
+    setLoading(false);
     setError("");
     try {
       const result = await api("search", { query: text });
@@ -339,13 +400,25 @@ export default function App() {
         setSubmitted(text);
       }
     } catch (e) {
-      if (token === generation.current) fail(e);
+      if (token === generation.current) fail(e, { type: "search", text });
     } finally {
-      setSearching(false);
+      if (token === generation.current) setSearching(false);
     }
   }
+  function restoreGuide() {
+    const previous = guideReturn.current;
+    if (!previous) return;
+    guideReturn.current = null;
+    setChart(previous.chart);
+    setTarget(previous.target);
+    setCustom(previous.custom);
+    setPriceHistory(previous.priceHistory);
+    setEditingLine(previous.editingLine);
+    setBuilder(previous.builder);
+    setHorizon(previous.horizon);
+  }
   async function openGuide() {
-    guideReturn.current = chart;
+    guideReturn.current = { chart, target, custom, priceHistory, editingLine, builder, horizon };
     setGuide(true);
     setError("");
     try {
@@ -359,6 +432,7 @@ export default function App() {
       await openChart(security);
       setTarget(4);
     } catch (e) {
+      restoreGuide();
       setGuide(false);
       fail(e);
     }
@@ -417,6 +491,7 @@ export default function App() {
   }
   async function cancel() {
     generation.current++;
+    setSearching(false);
     const current = jobRef.current;
     setJob(null);
     jobRef.current = null;
@@ -434,10 +509,29 @@ export default function App() {
       return null;
     }
   }
-  async function changeLine(line, patch) {
-    const token = generation.current;
-    const value = await mutate("line", { id: line.id, ...patch });
-    if (value && chart) {
+  async function restoreLine(line) {
+    if (restoring) return;
+    setRestoring(true);
+    try {
+      if (await changeLine(line, {}, "restore")) setArchived(null);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setRestoring(false);
+    }
+  }
+  async function changeLine(line, patch, path = "line") {
+    const value = await mutate(path, { id: line.id, ...patch });
+    if (value && patch.archive) {
+      // The legacy worker assigns a separate archive id. Match the frozen parameters.
+      const record = value.archive.find(item => item.counter === line.counter &&
+        item.period === line.period && item.target_frequency === line.target_frequency &&
+        sameHistory(item, line));
+      setArchived(record || null);
+      setSavedLines(false);
+      setEdit(null);
+    }
+    if (value && chart && chart.security.key === line.counter) {
       const next = await api("chart", {
         key: chart.security.key,
         period: chart.result?.period,
@@ -447,7 +541,8 @@ export default function App() {
         years,
         cached: true,
       });
-      if (token === generation.current) setChart(next);
+      // A tab change can race an Undo. Only replace the chart this edit started on.
+      setChart(current => current === chart ? next : current);
       await stored(
         `chart:${next.security.key}:${next.result?.period || 0}:${next.result?.target || 4}${historyKey(next.result)}`,
         next,
@@ -474,7 +569,7 @@ export default function App() {
     }
   }
   async function save(mode) {
-    if (saving || !chart?.result || !sameHistory(priceHistory,chart.result)) return;
+    if (saving || job || !chart?.result || pendingEdit || selected || guide) return;
     if(editingLine && !mode && !(chart.lines||[]).some(line=>line.period===chart.result.period && line.target_frequency===chart.result.target && sameHistory(line,chart.result))) {setSaveChoice(true);return;}
     const token = generation.current;
     const selection = { key: chart.security.key, period: chart.result.period,
@@ -508,6 +603,15 @@ export default function App() {
       line.target_frequency === chart.result?.target && sameHistory(line,chart.result),
   );
   const historyStale=Boolean(chart?.result && !sameHistory(priceHistory,chart.result));
+  const targetStale = Boolean(chart?.result && Number(target) !== chart.result.target);
+  const pendingEdit = targetStale || historyStale;
+  function discardEdit() {
+    const previous = chart.result.target;
+    setTarget(previous);
+    setCustom(![4, 6, 12].includes(previous));
+    setPriceHistory(historyOf(chart.result));
+    setError("");
+  }
   const heading = tab === "search" && builder ? "Set your preference" : tab === "results" && chart ? `${chart.security.ticker}${chart.result ? ` · ${selected?.name || `SMA (${chart.result.period} days)`}` : ""}` : labels[tab];
   const below = state.cards.reduce((sum, card) => sum + card.below, 0);
   if (welcome)
@@ -558,11 +662,16 @@ export default function App() {
             + Find SMA
           </button>
         ) : tab === "results" && chart?.result && !guide ? (
-          <button className="text" onClick={() => save()} disabled={Boolean(selected) || historyStale || saving}>
+          <button className="text" onClick={() => save()} disabled={Boolean(selected) || pendingEdit || saving || Boolean(job)}>
             {selected ? "Saved" : "Save"}
           </button>
         ) : null}
       </header>
+      {archived && ["library","results"].includes(tab) && state.archive.some(line => line.id === archived.id) &&
+        <div className="archive-notice" role="status">
+          <span>Archived · {archived.name}</span>
+          <button className="text" disabled={restoring} onClick={() => restoreLine(archived)}>Undo</button>
+        </div>}
       <div className="content">
         {state.preview && (
           <p className="notice">
@@ -581,15 +690,19 @@ export default function App() {
         {error && (
           <div className="error" role="alert">
             <strong>{error}</strong>
-            <button
-              onClick={() => {
-                setError("");
-                if (tab === "search") search({ preventDefault() {} });
-                else refresh().catch(fail);
-              }}
-            >
-              Try again
-            </button>
+            {retry?.type === "history" ? <>
+              <p>{retry.security.name} · {retry.security.ticker} · {retry.security.region || retry.security.exchange}</p>
+              <button disabled={offline || loading}
+                onClick={() => openChart(retry.security, retry.line, false, retry.destination)}>
+                Retry {retry.security.ticker} history
+              </button>
+              {matches.length > 0 && tab === "search" &&
+                <button className="text" onClick={() => setError("")}>Back to matches</button>}
+            </> : <button onClick={event => {
+              setError("");
+              if (retry?.type === "search") search(event, retry.text);
+              else refresh().catch(fail);
+            }}>Try again</button>}
           </div>
         )}
         {tab === "library" && (
@@ -659,6 +772,8 @@ export default function App() {
                         </small>
                       </span>
                     </button>
+                    {!state.preview && <QuoteStatus quote={card} busy={Boolean(checkingPrice)}
+                      offline={offline} onRetry={retryPrice} />}
                     <button
                       className="card-summary"
                       onClick={() =>
@@ -693,8 +808,7 @@ export default function App() {
                           <span>
                             <strong>{line.history_start && !line.custom_name ? `SMA (${line.period} days)` : line.name}</strong>
                             <small>
-                              {line.history_start && <span className="history-tag">{historyLabel(line,true)}</span>}{line.target_frequency} signals / year · Alert{" "}
-                              {line.push_enabled ? "on" : "off"}
+                              {line.history_start && <span className="history-tag">{historyLabel(line,true)}</span>}{line.target_frequency} signals / year · {delivery(line)}
                             </small>
                           </span>
                           <span
@@ -712,7 +826,10 @@ export default function App() {
               </>
             ) : (
               <section className="empty">
-                <h2>No saved SMA lines yet</h2>
+                <h2>{state.archive.length ? "No active SMA lines" : "No saved SMA lines yet"}</h2>
+                {state.archive.length > 0 && <button className="outline" onClick={() => navigate("archive")}>
+                  View archive ({state.archive.length})
+                </button>}
                 <p>
                   Find a stock or ETF, choose how often you want upward crossing
                   signals, and save the line.
@@ -736,7 +853,15 @@ export default function App() {
                 enterKeyHint="search"
                 placeholder="Company name or ticker"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  if (loading || searching) {
+                    generation.current++;
+                    setLoading(false);
+                    setSearching(false);
+                  }
+                  if (retry) setError("");
+                  setQuery(e.target.value);
+                }}
               />
               <button className="primary" disabled={searching || offline}>
                 {searching ? "Searching…" : "Search"}
@@ -750,7 +875,7 @@ export default function App() {
                 {matches.length} matches for “{submitted}”
               </p>
             )}
-            {matches.map((security) => (
+            {retry?.type !== "history" && matches.map((security) => (
               <button
                 className="search-result"
                 key={security.key}
@@ -798,7 +923,7 @@ export default function App() {
                 </p>
               </>
             )}
-            {builder && <TargetPreference data={builder} history={priceHistory} onHistory={()=>setHistoryPicker(true)} stale={historyStale} security={builder.security} target={target} custom={custom}
+            {builder && <TargetPreference data={builder} history={priceHistory} onHistory={()=>setHistoryPicker(true)} stale={pendingEdit} onDiscard={discardEdit} security={builder.security} target={target} custom={custom}
               onSecurity={() => securitySearch.current?.focus()}
               onTarget={(value, isCustom = false) => { setTarget(value); setCustom(isCustom); }}
               onCustom={() => setCustom(true)} onOptimize={() => optimize(builder)}
@@ -827,8 +952,12 @@ export default function App() {
                 </section>
               )}
               {historyStale && <section className="notice" role="status"><strong>The period has changed</strong><p>The line below uses {historyLabel(chart.result)||'all available history'}. Recalculate to match {historyLabel(priceHistory)||'all available history'}.</p><p>Showing the earlier result. Nothing is recalculated until you press the button.</p></section>}
-              <div className={historyStale?'history-stale':undefined}><Chart chart={chart} colors={state.colors} /></div>
-              <TargetPreference data={chart} history={priceHistory} onHistory={()=>setHistoryPicker(true)} stale={historyStale} target={target} custom={custom}
+              {targetStale && <section className="notice" role="status">
+                <strong>Previous result · {chart.result.target} signals / year</strong>
+                <p>Recalculate for {target || "a valid target"} before saving. Your earlier result is shown below.</p>
+              </section>}
+              <div className={pendingEdit?'history-stale':undefined}><Chart chart={chart} quoteStatus={<QuoteStatus quote={chart} busy={Boolean(checkingPrice)} offline={offline} onRetry={retryPrice} />} /></div>
+              <TargetPreference data={chart} history={priceHistory} onHistory={()=>setHistoryPicker(true)} stale={pendingEdit} onDiscard={discardEdit} target={target} custom={custom}
                 onTarget={(value, isCustom = false) => { setTarget(value); setCustom(isCustom); }}
                 onCustom={() => {
                   setCustom(true); setBuilder(chart); setTab("search");
@@ -1042,6 +1171,7 @@ export default function App() {
           <>
             <p>Choose which saved lines can notify you.</p>
             <PushControls
+              config={pushConfig} device={device}
               push={state.push}
               storage={state.storage}
               onChange={() => localApi("state").then(setState)}
@@ -1053,6 +1183,7 @@ export default function App() {
                     {card.security.ticker} · {line.name}
                   </h2>
                   {line.history_start && <p className="small">Calculated from {historyLabel(line)}</p>}
+                  <p className="delivery" role="status">{delivery(line)}</p>
                   <div className="line-row">
                     <span>
                       <strong>Enable this line for alerts</strong>
@@ -1247,7 +1378,7 @@ export default function App() {
                 <p>
                   {line.counter} · {line.target_frequency} signals / year
                 </p>
-                <button onClick={() => mutate("restore", { id: line.id })}>
+                <button disabled={restoring} onClick={() => restoreLine(line)}>
                   Restore
                 </button>
               </section>
@@ -1313,12 +1444,13 @@ export default function App() {
       {historyPicker && (builder || chart) && <HistoryPicker data={tab==='search'?builder:chart} value={priceHistory} onApply={draft=>{if(selected)setEditingLine(selected);setPriceHistory(draft);}} onClose={()=>setHistoryPicker(false)}/>}
       {saveChoice && <Dialog label="This line is already saved" sheet onClose={()=>setSaveChoice(false)}><section className="sheet save-history-choice">
         <h2>This line is already saved</h2><p>You recalculated it with a different period. Choose what to do with the new result.</p>
-        <button className="primary" onClick={()=>save('update')} disabled={saving}>Update this line</button><p>Replaces {editingLine?.name} with SMA ({chart.result.period} days) · {historyLabel(chart.result)||'all available history'}. Its name, colour and alerts stay.</p>
-        <button onClick={()=>save('new')} disabled={saving}>Save as a new line</button><p>Keeps both. The new line starts with alerts on.</p>
+        <button className="primary" onClick={()=>save('update')} disabled={saving || pendingEdit}>Update this line</button><p>Replaces {editingLine?.name} with SMA ({chart.result.period} days) · {historyLabel(chart.result)||'all available history'}. Its name, colour and alerts stay.</p>
+        <button onClick={()=>save('new')} disabled={saving || pendingEdit}>Save as a new line</button><p>Keeps both. The new line starts with alerts on.</p>
         <button onClick={()=>setSaveChoice(false)}>Cancel</button>
       </section></Dialog>}
       {tab === "results" && chart?.lines.length > 0 && savedLines && !edit && (
-        <SavedLinesSheet lines={chart.lines} scrollPosition={savedLinesScroll} onClose={() => setSavedLines(false)}
+        <SavedLinesSheet delivery={delivery} lines={chart.lines.map(line =>
+          state.cards.find(card => card.counter === chart.security.key)?.lines.find(item => item.id === line.id) || line)} scrollPosition={savedLinesScroll} onClose={() => setSavedLines(false)}
           onEdit={(line) => setEdit({ ...line })}
           onAlerts={(line, push_enabled) => changeLine(line, { push_enabled }).catch(fail)} />
       )}
@@ -1381,9 +1513,7 @@ export default function App() {
             </div>
             <button
               className="negative"
-              onClick={async () => {
-                if (await changeLine(edit, { archive: true })) setEdit(null);
-              }}
+              onClick={() => changeLine(edit, { archive: true }).catch(fail)}
             >
               Archive line
             </button>

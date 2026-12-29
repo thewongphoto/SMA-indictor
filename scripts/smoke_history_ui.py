@@ -113,21 +113,38 @@ class HistorySmoke(FlowSmoke):
         store.set_visible(hidden.id, False)
         model.apply_result(model.result_for_dataset(voo, 158, 4))
         ui.refresh()
+        assert voo.dates[-1] in ui.quote_date.text and 'USD' in ui.quote_date.text
+        self.provider.failed_refreshes.add(voo.counter)
+        model.dataset = self.provider.cached_data(model.security(voo.counter))
+        ui.refresh()
+        assert 'Refresh failed' in ui.quote_date.text and 'Cached' in ui.quote_date.text
+        assert any('Refresh failed' in getattr(widget, 'text', '') for widget in ui.landing_saved_panel.walk())
+        assert any(getattr(widget, 'text', '') == 'Retry VOO prices' for widget in ui.landing_saved_panel.walk())
+        self.provider.failed_refreshes.clear()
+        model.dataset = voo
+        ui.refresh()
         assert any(getattr(widget, 'text', '') == 'SMA (158 days)\n4 signals/year' for widget in ui.inline_lines.walk())
         store.rename(first.id, 'Weekly play')
         ui.refresh()
         assert any(getattr(widget, 'text', '') == 'Weekly play\nSMA (158 days) · 4 signals/year' for widget in ui.inline_lines.walk())
         assert any(getattr(widget, 'text', '') == 'New target signals per year' for widget in ui.detail_signals.children)
         ui.detail_frequency_buttons[6].dispatch('on_release')
+        assert ui.save_button.disabled and model.result is None
         ui.detail_optimize_button.dispatch('on_release')
         yield lambda: not ui.busy
         assert model.result.target_frequency == 6 and model.current_saved_line() is None
         existing_colors = {line_color(store.line_color_index(line)) for line in model.saved_lines()}
         preview = chart.line_color(chart.series[-1], 0)
         assert preview not in existing_colors
+        assert ui.match_target.text.splitlines()[-1] == '6'
+        assert ui.match_average.text.endswith(f'{model.result.actual_annual_frequency:.1f}')
+        assert 'per year' in ui.match_title.text and 'Counts vary' in ui.match_gap.text
+        assert chart.series[-1].preview and any('Preview' in label for label in ui.legend_labels)
+        chart.export_to_png(str(out / 'preview.png'))
         ui.save_button.dispatch('on_release')
         saved = model.current_saved_line()
         assert len(model.saved_lines()) == 4 and saved is not None
+        assert not chart.series[-1].preview
         assert line_color(store.line_color_index(saved)) == preview == chart.line_color(chart.series[-1], 0)
         ui.saved_sheet.dismiss(animate=False)
         chart.set_timeline('Max')

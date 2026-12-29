@@ -146,8 +146,6 @@ class Experience(HistoryUI):
     def build_detail_layout(self):
         """Design 02/2b order: price hero, plain status, chart, ranges, lines, signals, backtest."""
         from .app import Panel, WrappedLabel, LabButton
-        from kivy.uix.scrollview import ScrollView
-        from .widgets import ChipSelector
         # Header: Back · security and line (opens the saved-lines sheet) · Save.
         bar = self.saved_menu_label.parent
         bar.clear_widgets()
@@ -182,6 +180,9 @@ class Experience(HistoryUI):
         self.detail_hero.add_widget(self.plot_header)
         self.detail_price = WrappedLabel(text='—', bold=True, font_size=sp(34))
         self.detail_hero.add_widget(self.detail_price)
+        self.quote_date = WrappedLabel(text='', color=MUTED, font_size=sp(13))
+        self.quote_retry = LabButton(text='Retry prices')
+        self.quote_retry.bind(on_release=self.refresh_current_prices)
         self.detail_hero.add_widget(self.chart_change)
         # Plain-language status before numbers.
         self.detail_status = Panel()
@@ -189,18 +190,24 @@ class Experience(HistoryUI):
         self.detail_note = WrappedLabel(text='', color=MUTED, font_size=sp(16))
         self.detail_status.add_widget(self.detail_summary)
         self.detail_status.add_widget(self.detail_note)
-        # Range chips under the chart; scroll sideways only when 44 dp chips cannot fit.
-        old_selector = self.timeline_selector
-        self.timeline_selector = ChipSelector(old_selector.values or ('1Y',), text=old_selector.text,
-                                              size_hint_x=None, spacing=dp(4))
+        self.frequency_match = BoxLayout(orientation='vertical', size_hint_y=None, spacing=dp(5))
+        self.frequency_match.bind(minimum_height=self.frequency_match.setter('height'))
+        self.match_title = WrappedLabel(color=MUTED, font_size=sp(13))
+        self.frequency_match.add_widget(self.match_title)
+        values = BoxLayout(size_hint_y=None, spacing=dp(10))
+        self.match_target = WrappedLabel(bold=True, font_size=sp(15))
+        self.match_average = WrappedLabel(bold=True, font_size=sp(15))
+        for label in (self.match_target, self.match_average):
+            values.add_widget(label)
+            label.bind(height=lambda *_: setattr(values, 'height',
+                       max(self.match_target.height, self.match_average.height)))
+        self.frequency_match.add_widget(values)
+        self.match_gap = WrappedLabel(font_size=sp(13))
+        self.frequency_match.add_widget(self.match_gap)
+        from .widgets import RangeSelector
+        self.timeline_selector = RangeSelector(self.timeline_selector.values or ('1Y',), text='1Y', spacing=dp(4))
         self.timeline_selector.bind(on_select=lambda _, value: self.chart.set_timeline(value))
-        self.timeline_strip = ScrollView(do_scroll_y=False, size_hint_y=None, height=dp(44), bar_width=0)
-        self.timeline_strip.add_widget(self.timeline_selector)
-        def fit_ranges(*_):
-            count = max(1, len(self.timeline_selector.values))
-            self.timeline_selector.width = max(self.timeline_strip.width, count*dp(44) + (count-1)*dp(4))
-        self.timeline_strip.bind(width=fit_ranges)
-        self.timeline_selector.bind(children=fit_ranges)
+        self.timeline_strip = self.timeline_selector
         # The charts card uses the same validated target as the builder.
         self.detail_signals = Panel()
         self.detail_signals.add_widget(WrappedLabel(text='New target signals per year', color=MUTED,
@@ -286,12 +293,32 @@ class Experience(HistoryUI):
         price = next((value for value in reversed(data.prices) if value is not None), None) if data.prices else None
         self.detail_price.text = (f'{currency_prefix(getattr(data, "currency", "")) if live else "$"}{price:,.2f}'
                                   if price is not None else '—')
+        if live and data.prices:
+            i = next((i for i in reversed(range(len(data.prices))) if data.prices[i] is not None), None)
+            stamp = data.dates[i] if i is not None and data.dates else 'Unavailable'
+            self.quote_date.text = f'{data.currency} · Adjusted close · {stamp}'
+            if data.stale:
+                failed = data.counter in getattr(self.model.data_provider, 'failed_refreshes', ())
+                self.quote_date.text += ' · Refresh failed · Cached' if failed else ' · Cached'
+                self.quote_retry.text = f'Retry {ticker} prices'
+        for widget, show in ((self.quote_date, live and data.prices),
+                             (self.quote_retry, live and data.prices and data.stale)):
+            if show and not widget.parent:
+                self.detail_hero.add_widget(widget)
+            elif not show and widget.parent:
+                self.detail_hero.remove_widget(widget)
         if result is None:
+            if self.frequency_match.parent:
+                self.detail_status.remove_widget(self.frequency_match)
             self.detail_summary.text = 'Choose a security and find your SMA line.'
             self.detail_note.text = ''
         else:
             state = line_state(data.prices, result.period).lower()
-            self.detail_summary.text = f'Price is {state} its {result.period}-day line'
+            if state == 'unknown':
+                self.detail_summary.text = 'Line status unavailable'
+            else:
+                position = 'on' if state == 'on line' else state
+                self.detail_summary.text = f'Price is {position} its {result.period}-day line'
             last = result.events[-1] if result.events else None
             when = ''
             if last is not None:
@@ -301,8 +328,18 @@ class Experience(HistoryUI):
                     when = f'It crossed above on {day.day} {day:%b %Y}. '
                 else:
                     when = f'It last crossed above on trading day {last.index + 1}. '
-            self.detail_note.text = (when + f'This line has been crossed upward about '
-                                     f'{result.actual_annual_frequency:.1f} times a year.')
+            self.detail_note.text = when.strip()
+            if not self.frequency_match.parent:
+                self.detail_status.add_widget(self.frequency_match)
+            actual = f'{result.actual_annual_frequency:.1f}'
+            gap = result.target_frequency * 10 - round(float(actual) * 10)
+            kind = 'Saved line' if self.model.current_saved_line() else 'Closest match'
+            self.match_title.text = f'{kind} · Upward crossings per year'
+            self.match_target.text = f'Target\n{result.target_frequency}'
+            self.match_average.text = f'Historical average\n{actual}'
+            delta = (f'{abs(gap) / 10:.1f} {"fewer" if gap > 0 else "more"} per year'
+                     if gap else 'Matches to one decimal')
+            self.match_gap.text = f'{delta} · Counts vary by year.'
         self.refresh_detail_frequency()
 
     def _settings_card(self, title):
@@ -448,7 +485,7 @@ class Experience(HistoryUI):
         self.security_search.bind(text=lambda *_: self.refresh_recent())
         self.refresh_recent()
 
-    def show_search_error(self, detail):
+    def show_search_error(self, detail, security=None):
         """Design 14: a calm, retryable card. Saved lines and cached charts keep working."""
         from .app import Panel, WrappedLabel, LabButton
         from .theme import NEGATIVE_TINT
@@ -456,17 +493,22 @@ class Experience(HistoryUI):
         if card is None:
             card = self.search_error_card = Panel()
             card._panel_color.rgba = NEGATIVE_TINT
-            card.add_widget(WrappedLabel(text='Search is unavailable right now', bold=True, color=NEGATIVE,
-                                         font_size=sp(16)))
+            self.search_error_title = WrappedLabel(bold=True, color=NEGATIVE, font_size=sp(16))
+            card.add_widget(self.search_error_title)
             self.search_error_detail = WrappedLabel(text='', color=TEXT, font_size=sp(14))
             card.add_widget(self.search_error_detail)
             card.add_widget(WrappedLabel(text='Your saved lines and cached charts still work. Wait a minute, then try again.',
                                          color=MUTED, font_size=sp(13)))
-            self.search_retry_button = LabButton(text='Try again', size_hint_x=None, width=dp(120))
+            self.search_retry_button = LabButton(text='Try again')
             self.search_retry_button.fill = NEGATIVE_TINT
             self.search_retry_button._draw()
-            self.search_retry_button.bind(on_release=lambda *_: self.submit_security_search())
+            self.search_retry_button.bind(on_release=lambda *_: self.select_security_match(self.failed_security)
+                                          if self.failed_security else self.submit_security_search())
             card.add_widget(self.search_retry_button)
+        self.failed_security = security
+        self.search_error_title.text = (f'{security.name} · {security.ticker} · {security.region}'
+                                        if security else 'Search is unavailable right now')
+        self.search_retry_button.text = f'Retry {security.ticker} history' if security else 'Try again'
         self.search_error_detail.text = detail
         if card.parent is None:
             panel = self.search_panel
@@ -582,6 +624,19 @@ class Experience(HistoryUI):
             button.fill = BG
             button._draw()
 
+    def report_delivery(self, text):
+        if text != getattr(self, "delivery_status", None):
+            self.delivery_status = text
+            self._refresh_saved()
+            self.refresh_alerts()
+
+    def line_status(self, line, settings=None):
+        from kivy.utils import platform
+        from .native_schedule import line_delivery
+        status = getattr(self, "delivery_status", "Checking alert setup…" if platform == "android"
+                         else "Check phone settings" if platform == "ios" else "Preview only")
+        return line_delivery(line, settings or self.model.store.notification_settings(), status)
+
     def refresh_alerts(self):
         from .app import Panel, WrappedLabel, LabButton
         from .notifications import signal_title
@@ -595,6 +650,7 @@ class Experience(HistoryUI):
         for line in self.model.library_lines():
             panel = Panel()
             panel.add_widget(WrappedLabel(text=f'{self.model.security(line.counter).ticker} · {line.display_name}',bold=True,font_size=sp(17)))
+            panel.add_widget(WrappedLabel(text=self.line_status(line, settings), color=MUTED, font_size=sp(13)))
             if line.history_start:panel.add_widget(WrappedLabel(text='Calculated from '+line.history_label,color=MUTED))
             row = BoxLayout(size_hint_y=None,height=dp(48))
             row.add_widget(WrappedLabel(text='Phone alerts',pos_hint={'center_y':.5},bold=True))
@@ -654,6 +710,7 @@ class Experience(HistoryUI):
         self.landing_history_button.bind(on_release=self.open_unsaved_history)
         header.add_widget(self.landing_history_button)
         panel.add_widget(header)
+        settings = self.model.store.notification_settings()
         rows, groups, buttons = {}, {}, {}
         for card in cards:
             security, counter = card['security'], card['counter']
@@ -685,6 +742,20 @@ class Experience(HistoryUI):
             quote.add_widget(change_box)
             heading.add_widget(quote)
             group.add_widget(heading)
+            if self.yahoo_enabled:
+                stamp = (f"{card['currency']} · Adjusted close · {card['date']}"
+                         if card['price'] is not None else 'Close unavailable')
+                if card['refresh_failed']:
+                    stamp += ' · Refresh failed'
+                    if card['price'] is not None:
+                        stamp += ' · Cached'
+                elif card['stale'] and card['price'] is not None:
+                    stamp += ' · Cached'
+                group.add_widget(WrappedLabel(text=stamp, color=MUTED, font_size=sp(12)))
+                if card['stale']:
+                    retry = LabButton(text=f'Retry {security.ticker} prices')
+                    retry.bind(on_release=lambda button, item=security: self.retry_quote(item, button))
+                    group.add_widget(retry)
             summary = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(4))
             count = len(card['lines'])
             states = set(card['states'].values())
@@ -702,7 +773,7 @@ class Experience(HistoryUI):
             for line in card['lines']:
                 row=BoxLayout(size_hint_y=None,height=dp(64),spacing=dp(8))
                 view=SavedLineRow(line.custom_name or f'SMA ({line.period} days)',
-                    f'{line.target_frequency} signals / year · Alert '+('on' if line.push_enabled else 'off'),
+                    f'{line.target_frequency} signals / year · '+self.line_status(line, settings),
                     line_color(colors[line.id]),
                     pos_hint={'center_y':.5})
                 view.bind(height=lambda widget,height,row=row:setattr(row,'height',max(dp(56),height)))

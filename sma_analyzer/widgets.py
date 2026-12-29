@@ -484,6 +484,28 @@ class ChipSelector(BoxLayout):
                 RoundedRectangle(pos=button.pos, size=button.size, radius=[dp(10)])
 
 
+class RangeSelector(ChipSelector):
+    """Keep every chart range in view, using balanced rows below the tap-size limit."""
+    def do_layout(self, *args):
+        buttons = list(self.buttons.values())
+        count = len(buttons)
+        if not count:
+            return
+        capacity = max(1, int((self.width + self.spacing) / (dp(44) + self.spacing)))
+        rows = (count + capacity - 1) // capacity
+        self.height = rows * dp(44) + (rows - 1) * self.spacing
+        start = 0
+        for row in range(rows):
+            columns = count // rows + int(row < count % rows)
+            width = (self.width - self.spacing * (columns - 1)) / columns
+            for column in range(columns):
+                button = buttons[start + column]
+                button.size = (width, dp(44))
+                button.pos = (self.x + column * (width + self.spacing),
+                              self.top - dp(44) - row * (dp(44) + self.spacing))
+            start += columns
+
+
 class ShareBar(Widget):
     """A 6 dp rounded track with a filled share (0..1), as in design 2b."""
     share = NumericProperty(0)
@@ -610,9 +632,9 @@ class SavedLineRow(ButtonBehavior, BoxLayout):
 
 
 class LegendSymbol(Widget):
-    def __init__(self, color, plus=False, **kwargs):
+    def __init__(self, color, plus=False, dashed=False, **kwargs):
         super().__init__(size_hint=(None, None), size=(dp(26), dp(24)), **kwargs)
-        self.ink, self.plus = color, plus
+        self.ink, self.plus, self.dashed = color, plus, dashed
         self.bind(pos=self._paint, size=self._paint)
 
     def _paint(self, *_):
@@ -622,16 +644,20 @@ class LegendSymbol(Widget):
                 draw_plus(self.center_x, self.center_y, dp(5), self.ink)
             else:
                 Color(*self.ink)
-                Line(points=[self.x+dp(3), self.center_y, self.right-dp(3), self.center_y], width=dp(1.4))
+                if self.dashed:
+                    for offset in (3, 11, 19):
+                        Line(points=[self.x+dp(offset), self.center_y, self.x+dp(offset+4), self.center_y], width=dp(1.2))
+                else:
+                    Line(points=[self.x+dp(3), self.center_y, self.right-dp(3), self.center_y], width=dp(1.4))
 
 
 class LegendItem(BoxLayout):
     max_width=NumericProperty(100000)
-    def __init__(self, text, color, plus=False):
+    def __init__(self, text, color, plus=False, dashed=False):
         super().__init__(size_hint=(None, None), height=dp(24), spacing=dp(3))
-        self.add_widget(LegendSymbol(color, plus))
-        self.natural_width=CoreLabel(font_size=sp(11)).get_extents(text)[0]+dp(29)
-        self.label=WordEllipsisLabel(full_text=text,font_size=sp(11),color=MUTED,size_hint=(None,1))
+        self.add_widget(LegendSymbol(color, plus, dashed))
+        self.natural_width=CoreLabel(font_size=sp(12)).get_extents(text)[0]+dp(29)
+        self.label=WordEllipsisLabel(full_text=text,font_size=sp(12),color=MUTED,size_hint=(None,1))
         self.add_widget(self.label)
         self.bind(max_width=self._fit)
         self._fit()

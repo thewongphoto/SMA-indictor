@@ -3,6 +3,7 @@ import json,os,subprocess,time,urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from sma_analyzer.mock_data import generate_mock_data
+from scripts.smoke_audit_web import check_phone_journey
 from sma_analyzer.history_window import optimize_history
 
 ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'artifacts/history-web';ORIGIN='http://127.0.0.1:3190'
@@ -63,6 +64,20 @@ def main():
                     page.get_by_role('button',name='Find best SMA for 4 signals / year').click()
                     page.get_by_role('button',name='Save',exact=True).wait_for(timeout=180000)
                     expect(page.get_by_text(f'Price is {"above" if sample.prices[-1]>expected.sma[-1] else "below"} its {expected.period}-day line',exact=True)).to_be_visible()
+                    # Changing a target must never save the previously calculated frequency.
+                    save = page.get_by_role('button',name='Save',exact=True)
+                    page.locator('.target-preference').get_by_role('button',name='12',exact=True).click()
+                    expect(save).to_be_disabled()
+                    expect(page.get_by_text('Previous result · 4 signals / year',exact=True)).to_be_visible()
+                    expect(page.get_by_role('button',name='Recalculate for 12 signals / year')).to_be_visible()
+                    page.get_by_role('button',name='Discard edit').click()
+                    expect(save).to_be_enabled()
+                    page.locator('.target-preference').get_by_role('button',name='Custom',exact=True).click()
+                    builder.get_by_role('spinbutton').fill('9')
+                    expect(builder.get_by_role('button',name='Recalculate for 9 signals / year')).to_be_visible()
+                    builder.get_by_role('button',name='Discard edit').click()
+                    page.get_by_role('button',name='Charts',exact=True).click()
+                    expect(save).to_be_enabled()
                     expect(page.locator('.history-caption')).to_contain_text('dimmed prices were not used')
                     expect(page.locator('.history-dimming')).to_have_count(1)
                     page.get_by_role('button',name='Save',exact=True).click();expect(page.get_by_role('button',name='Saved',exact=True)).to_be_visible()
@@ -144,6 +159,8 @@ def main():
                     expect(page.get_by_role('button',name='Export saved parameters')).to_be_visible()
                     page.screenshot(path=str(OUT/f'{engine}-settings.png'))
                     assert not errors,errors
+                    context.close()
+                    check_phone_journey(p,browser,engine,ORIGIN)
                     browser.close()
         finally:
             server.terminate()

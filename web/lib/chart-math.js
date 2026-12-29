@@ -31,8 +31,8 @@ export function plottedLines(chart) {
     color: line.color_hex || "#FFBD5C",
     events: line.events || (result?.period === line.period ? result.events : []) || [],
   }));
-  if (result && !chart.lines.some((line) => line.period === result.period && sameHistory(line,result)))
-    lines.push({ ...result, key: "active", name: `SMA (${result.period} days)${result.history_start?` · ${historyLabel(result,true)}`:""}`, color: "#FFBD5C" });
+  if (result && !chart.lines.some((line) => line.period === result.period && line.target_frequency === result.target && sameHistory(line,result)))
+    lines.push({ ...result, key: "active", name: `SMA (${result.period} days)${result.history_start?` · ${historyLabel(result,true)}`:""}`, preview: true, color: chart.preview_color || ["#FFBD5C", "#96A3FF", "#FF7D9E", "#6BC2FF"].find(hex => !chart.lines.some(line => line.color_hex?.toUpperCase() === hex)) || "#C794F5" });
   return lines;
 }
 export function limits(prices, lines, [start, end]) {

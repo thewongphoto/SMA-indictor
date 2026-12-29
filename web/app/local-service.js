@@ -108,11 +108,17 @@ function colorHex(index) {
       .join("")
   );
 }
-function allocationKey(line) {
+function legacyKey(line) {
   return `${line.counter}|${line.scenario}|${line.period}${historyKey(line)}`;
 }
+function allocationKey(line) {
+  return `${legacyKey(line)}|target=${line.target_frequency}`;
+}
+function savedColor(line) {
+  return core.allocations[allocationKey(line)] ?? core.allocations[legacyKey(line)] ?? 0;
+}
 function renderLine(line) {
-  const color = core.allocations[allocationKey(line)] ?? 0;
+  const color = savedColor(line);
   return {
     ...line,
     name: line.custom_name || `SMA (${line.period} days)${line.history_start ? ` · ${historyLabel(line,true)}` : ""}`,
@@ -168,7 +174,9 @@ async function state() {
           : null,
       currency: data?.currency || core.securities[counter]?.currency || "",
       date: data?.dates?.at(-1) || "",
-      stale: !data || Date.now() / 1000 - data.fetched_at > 86400,
+      fetched_at: data?.fetched_at,
+      refresh_failed: Boolean(data?.refresh_failed),
+      stale: !data || data.stale || Date.now() / 1000 - data.fetched_at > 86400,
     });
   }
   cards.sort(
@@ -187,18 +195,26 @@ async function state() {
     push: { ...core.push },
   };
 }
-function allocate(line) {
-  const key = allocationKey(line);
-  if (!(key in core.allocations)) {
-    const prefix = `${line.counter}|${line.scenario}|`,
-      indexes = Object.entries(core.allocations)
-        .filter(([k]) => k.startsWith(prefix))
-        .map(([, v]) => v)
-        .filter((v) => v >= 0);
-    core.allocations[key] = indexes.length ? Math.max(...indexes) + 1 : 0;
-  }
+function nextColor(line) {
+  // Hidden lines and custom swatches still reserve their actual displayed colour.
+  const used = new Set(core.lines
+    .filter(other => other.counter === line.counter && other.scenario === line.scenario)
+    .map(other => colorHex(savedColor(other)).toLowerCase()));
+  const archived = core.archive.find(other => allocationKey(other) === allocationKey(line));
+  if (archived) return savedColor(archived);
+  let index = 0;
+  while (used.has(colorHex(index).toLowerCase())) index++;
+  return index;
 }
-async function history(key, cached = false) {
+function withPreview(chart) {
+  if (chart.result) {
+    const candidate = { ...chart.result, counter: chart.security.key,
+      scenario: chart.scenario, target_frequency: chart.result.target };
+    chart.preview_color = colorHex(nextColor(candidate));
+  }
+  return chart;
+}
+async function history(key, cached = false, force = false) {
   const saved = await localValue("history:" + key);
   if (cached || !navigator.onLine) {
     if (!saved)
@@ -208,7 +224,7 @@ async function history(key, cached = false) {
     return saved;
   }
   // Opening already-downloaded prices does not make another request within 6 hours.
-  if (saved && Date.now() / 1000 - saved.fetched_at < 21600) return saved;
+  if (!force && saved && !saved.refresh_failed && Date.now() / 1000 - saved.fetched_at < 21600) return saved;
   try {
     const data = await remote("market/history", { key });
     core.securities[key] = data.security;
@@ -223,16 +239,20 @@ async function history(key, cached = false) {
       "Market request failed; prior downloads retained.",
     );
     await persist();
-    if (saved) return { ...saved, stale: true };
+    if (saved) {
+      const fallback = { ...saved, stale: true, refresh_failed: true };
+      await localValue("history:" + key, fallback);
+      return fallback;
+    }
     throw error;
   }
 }
 async function chart(body) {
-  const data = await history(body.key, Boolean(body.cached)),
+  const data = await history(body.key, Boolean(body.cached), Boolean(body.refresh)),
     lines = core.lines.filter((x) => x.counter === body.key).map(renderLine);
   if (!body.period && !lines.length)
     return { ...data, lines: [], result: null, backtest: null };
-  return calculate({
+  return withPreview(await calculate({
     data,
     lines,
     period: body.period,
@@ -240,7 +260,7 @@ async function chart(body) {
     horizon: body.horizon || "Max",
     years: body.years || "3",
     ...checkedHistory(body),
-  });
+  }));
 }
 function lineById(id) {
   const line = core.lines.find((x) => x.id === id);
@@ -287,6 +307,10 @@ async function handle(path, body = {}, method) {
     event("search", "ok", "Submitted security lookup.");
     await persist();
     return result;
+  }
+  if (path === "refresh-price") {
+    await history(body.key, false, true);
+    return state();
   }
   if (path === "chart") return chart(body);
   if (path === "optimize") {
@@ -335,7 +359,7 @@ async function handle(path, body = {}, method) {
           delete core.choices[old];
         await persist();
         job.status = "complete";
-        job.data = result;
+        job.data = withPreview(result);
         if (activeJob === id) activeJob = null;
       } catch (error) {
         if (job.status === "running") {
@@ -368,7 +392,7 @@ async function handle(path, body = {}, method) {
       const old=lineById(body.update_id);
       if(old.counter!==body.key)throw new Error("Choose the original security before updating this line.");
       if(duplicate && duplicate.id!==old.id)throw new Error("That exact line is already saved. Open it or choose another history.");
-      const color=core.allocations[allocationKey(old)] ?? 0;
+      const color=savedColor(old);
       Object.assign(old,{period:body.period,target_frequency:body.target,...scope});
       core.allocations[allocationKey(old)]=color;
     } else if(!duplicate) {
@@ -376,7 +400,9 @@ async function handle(path, body = {}, method) {
       const line=archived || {id:core.nextId++,counter:body.key,scenario:data.scenario,period:body.period,target_frequency:body.target,
         visible:true,push_enabled:true,email_enabled:false,custom_name:"",alert_buy:true,alert_monitor:true,alert_start:true,...scope};
       if(body.as_new)Object.assign(line,{custom_name:"",push_enabled:true,alert_buy:true,alert_monitor:true,alert_start:true});
-      core.lines.push(line);core.archive=core.archive.filter(x=>x.id!==line.id);allocate(line);
+      core.allocations[allocationKey(line)] = nextColor(line);
+      core.lines.push(line);
+      core.archive = core.archive.filter(x => x.id !== line.id);
     }
   } else if (path === "line") {
     const line = lineById(body.id);
@@ -411,7 +437,7 @@ async function handle(path, body = {}, method) {
         (x) =>
           x.counter === line.counter &&
           x.period === line.period &&
-          x.target_frequency === line.target_frequency,
+          x.target_frequency === line.target_frequency && sameHistory(x, line),
       )
     )
       core.lines.push(line);

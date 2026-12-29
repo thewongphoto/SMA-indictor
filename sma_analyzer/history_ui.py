@@ -85,7 +85,7 @@ class HistoryUI:
             self.detail_note.text=f'The line below uses {label(result.history_start,result.history_end) or "all available history"}. Recalculate to match {label(start,end) or "all available history"}.'
             for button in (self.optimize_button,self.detail_optimize_button):button.text=f'Recalculate for {model.target_frequency} signals / year'
         elif result and result.history_start:
-            self.detail_note.text=self.detail_note.text.replace('This line has been crossed upward about ',f'Between {result.history_start[:4]} and {result.history_end[:4]}, this line was crossed upward about ')
+            self.match_gap.text += f' Based on {label(result.history_start, result.history_end)}.'
 
     def show_history_picker(self,*_):
         from .app import WrappedLabel,LabButton,CustomValueField

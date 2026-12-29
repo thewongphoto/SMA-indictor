@@ -51,6 +51,52 @@ def draw_open_series(values, indices, point, thickness):
     draw_run()
 
 
+def draw_preview(values, indices, point, thickness):
+    """Dash in screen space so dense histories and sparse zooms use the same rhythm."""
+    dash, gap = dp(9), dp(6)
+    previous = None
+    remaining, drawing = dash, True
+    run = []
+
+    def flush():
+        if len(run) >= 4:
+            Line(points=run, width=thickness, close=False)
+        run.clear()
+
+    for index in indices:
+        value = values[index]
+        if value is None or not math.isfinite(value):
+            flush()
+            previous = None
+            remaining, drawing = dash, True
+            continue
+        end = point(index, value)
+        if previous is not None:
+            x, y = previous
+            dx, dy = end[0] - x, end[1] - y
+            length = math.hypot(dx, dy)
+            walked = 0
+            while walked < length:
+                step = min(remaining, length - walked)
+                if drawing:
+                    if not run:
+                        run.extend((x + dx * walked / length, y + dy * walked / length))
+                    run.extend((x + dx * (walked + step) / length, y + dy * (walked + step) / length))
+                    if len(run) >= 1024:
+                        flush()
+                walked += step
+                remaining -= step
+                if remaining < 1e-6:
+                    flush()
+                    drawing = not drawing
+                    remaining = dash if drawing else gap
+        previous = end
+    flush()
+    if previous is not None:
+        x, y = previous
+        Ellipse(pos=(x - thickness, y - thickness), size=(2 * thickness, 2 * thickness))
+
+
 def draw_plus(x, y, radius, color):
     """Shared chart/legend marker: filled plus with a thin black outer border."""
     r, arm = radius, radius * 0.3
@@ -410,10 +456,11 @@ class PriceChart(Widget):
             self._text("Price", self.x + dp(3), bottom + height / 2, center=True)
             PopMatrix()
 
-            def draw_series(values, color, thickness):
+            def draw_series(values, color, thickness, preview=False):
                 Color(*color)
                 indices = range(max(0, math.floor(start)), min(math.ceil(end) + 1, len(values)))
-                draw_open_series(values, indices, point, thickness)
+                draw = draw_preview if preview else draw_open_series
+                draw(values, indices, point, thickness)
 
             StencilPush()
             Rectangle(pos=(left,bottom),size=(width,height))
@@ -421,7 +468,7 @@ class PriceChart(Widget):
             draw_series(self.prices, PRICE_COLOR, dp(1.2))
             for index, line in enumerate(self.series):
                 color = self.line_color(line, index)
-                draw_series(line.sma, color, dp(1.6) if line.active else dp(1))
+                draw_series(line.sma, color, dp(1.6) if line.active else dp(1), line.preview)
                 for event in self.marker_events[line.key]:
                     if not start <= event.plot_index <= end:
                         continue

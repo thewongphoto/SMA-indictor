@@ -422,7 +422,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         plot_panel.add_widget(self.chart_change)
         self.timeline_selector = TimelineSelector(values=available_timelines(0))
         plot_panel.add_widget(self.timeline_selector)
-        self.plot_subtitle = WrappedLabel(text="", color=MUTED, font_size=sp(11))
+        self.plot_subtitle = WrappedLabel(text="", color=MUTED, font_size=sp(12))
         plot_panel.add_widget(self.plot_subtitle)
         self.chart = PriceChart(size_hint_y=None, height=dp(245))
         self.scroll.chart = self.chart
@@ -955,6 +955,8 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         self.security_search.focus = False
         self._history_token += 1
         token = self._history_token
+        if getattr(self, "search_error_card", None) and self.search_error_card.parent:
+            self.search_error_card.parent.remove_widget(self.search_error_card)
         self._pending_security_key = security.key
         self.history_loading = True
         scenario = self.model.data_provider.scenario if self.yahoo_enabled else self.scenario.text
@@ -997,6 +999,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.search_status.text = (display_text(error) if self.yahoo_enabled and isinstance(error, RuntimeError) else
                                       "Could not load history. Your previous security is unchanged; select a match to retry.")
             self.search_status.color = ERROR
+            self.show_search_error(self.search_status.text, security)
         self._update_api_status()
 
     def _show_selected_security(self, security):
@@ -1138,14 +1141,16 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
 
     def on_save(self, *_):
         if getattr(self,'guide_active',False):return
-        if self.model.history_stale:return
+        if self.busy or self.history_loading or not self.model.result or self.model.history_stale:
+            return
         try:
-            if self.model.result and self.model.editing_line_id and not self.model.current_saved_line():
+            if self.model.editing_line_id and not self.model.current_saved_line():
                 self.confirm_history_save();return
+            previous = self.model.current_saved_line()
             saved = self.model.toggle_current_saved()
-            self._finish_line_save(new_line=saved)
             if not saved:
-                self.message("SMA line unsaved. Restore it from the last-10 history.")
+                self.offer_undo(previous)
+            self._finish_line_save(new_line=saved)
         except (ValueError, sqlite3.Error, OSError) as error:
             self.message(f"Could not save line: {error}. Check local storage permissions.", True)
 
@@ -1182,6 +1187,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
     def on_delete(self, line, *_):
         try:
             self.model.store.delete(line.id)
+            self.offer_undo(line)
             if self.model.editing_line_id==line.id:self.model.editing_line_id=None
             self.refresh()
             self.sync_notification_schedule()
@@ -1205,7 +1211,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                     cached = self.model.data_provider.cached_data(self.model.security(line.counter))
                     completed = Future()
                     completed.set_result((line, cached, self.model.result_for_dataset(
-                        cached, line.period, line.target_frequency)))
+                        cached, line.period, line.target_frequency, line.history_start, line.history_end)))
                     self._saved_history_complete(completed, token)
                     if not cached.stale:
                         return
@@ -1292,8 +1298,8 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         self.legend.clear_widgets()
         close_label = f"adj. close ({data.currency})" if live and data.prices else "adj. close" if live else "example close"
         self.legend_labels = [close_label, "upward crossings"]
-        def add_legend(text, color, plus=False):
-            item = LegendItem(text, color, plus=plus)
+        def add_legend(text, color, plus=False, dashed=False):
+            item = LegendItem(text, color, plus=plus, dashed=dashed)
             item.bind(width=self._center_legend)
             self.legend.add_widget(item)
 
@@ -1301,8 +1307,10 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         add_legend("upward crossings", MUTED, plus=True)
         for index, line in enumerate(lines):
             label = line.name or sma_label(line.period)
+            if line.preview:
+                label += " · Preview"
             self.legend_labels.append(label)
-            add_legend(label, self.chart.line_color(line, index))
+            add_legend(label, self.chart.line_color(line, index), dashed=line.preview)
         for key, value in self.model.summary().items():
             if key in self.card_values:
                 self.card_values[key].text = value
@@ -1347,14 +1355,16 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         library = self.model.library_lines()
         colors = self.model.store.line_color_indices(library)
         data, result = self.model.dataset, self.model.result
-        active = (result.period, result.history_start, result.history_end) if result else None
-        saved_state = (library, colors, data.counter, data.scenario, len(data.prices), active, self.model.active_visible)
+        active = (result.period, result.target_frequency, result.history_start, result.history_end) if result else None
+        settings = self.model.store.notification_settings()
+        delivery = (settings, getattr(self, "delivery_status", None))
+        saved_state = (library, colors, delivery, data.counter, data.scenario, len(data.prices), active, self.model.active_visible)
         if saved_state != self._rendered_saved:
-            self.saved_rows = self._populate_saved_panel(library, colors)
+            self.saved_rows = self._populate_saved_panel(library, colors, settings)
             self._rendered_saved = saved_state
 
         cards = watchlist(self.model, library, self._watchlist_prices)
-        home_state = (cards, colors)
+        home_state = (cards, colors, delivery)
         if home_state != self._rendered_home:
             self.landing_saved_rows = self.populate_home(self.landing_saved_panel, cards, colors)
             self._rendered_home = home_state
@@ -1362,8 +1372,17 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self._sync_saved_security(security)
 
         self.library_state = "populated" if library else "empty"
-        widgets = ([self.home_summary, self.landing_saved_panel] if library
-                   else [self.library_intro,self.library_archive_button])
+        widgets = [self.home_summary, self.landing_saved_panel] if library else [self.library_intro]
+        if not library:
+            count = len(self.model.archive_lines())
+            if count:
+                self.library_archive_button.text = f"View archive ({count})"
+                widgets.insert(0, self.library_archive_button)
+        if getattr(self, "undo_line", None):
+            if self.undo_line in self.model.archive_lines():
+                widgets.insert(0, self.home_undo)
+            else:
+                self.clear_undo()
         if self.source_warning.text:
             widgets.insert(0, getattr(self, "source_warning_card", self.source_warning))
         if self.library_content.children != widgets[::-1]:
@@ -1371,7 +1390,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             for widget in widgets:
                 self.library_content.add_widget(widget)
 
-    def _populate_saved_panel(self, saved, colors):
+    def _populate_saved_panel(self, saved, colors, settings):
         panel = self.saved_panel
         panel.clear_widgets()
         header = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
@@ -1399,7 +1418,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                              padding=(dp(4),dp(4),dp(4),dp(6)))
             body.bind(minimum_height=body.setter("height"))
             for line in entries:
-                rows[line.id] = self._add_saved_row(body, line, colors[line.id])
+                rows[line.id] = self._add_saved_row(body, line, colors[line.id], settings)
             reveal=PreferenceReveal(body,detach_when_hidden=True)
             group.add_widget(reveal)
             reveal.show(security in self.expanded_saved_securities)
@@ -1428,13 +1447,14 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                 entry["reveal"].show(expanded, animate=animate and visible)
                 buttons[security].kind="up" if expanded else "down"
 
-    def _add_saved_row(self, panel, line, color_index):
+    def _add_saved_row(self, panel, line, color_index, settings):
         label = f"{line.display_name}" + (f" · {sma_label(line.period)}" if line.custom_name else "") + f" · target {line.target_frequency}/yr"
         if line.history_start:label+=f"\nCalculated from {line.history_label}"
         if len(self.model.dataset.prices) >= 4 and line.period > maximum_sma_period(len(self.model.dataset.prices)):
             label += " · saved previously; outside current search limit"
         title = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(5))
         active = (self.model.result is not None and self.model.result.period == line.period
+                  and self.model.result.target_frequency == line.target_frequency
                   and (line.history_start,line.history_end)==(self.model.result.history_start,self.model.result.history_end)
                   and (line.counter, line.scenario) == (self.model.dataset.counter, self.model.dataset.scenario))
         swatch = LegendSymbol(saved_color(color_index))
@@ -1460,6 +1480,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             channels.add_widget(button)
         push.bind(on_release=lambda _: self.on_line_alert(line, "phone"))
         panel.add_widget(channels)
+        panel.add_widget(WrappedLabel(text=self.line_status(line, settings), color=MUTED, font_size=sp(13)))
         actions = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
         actions.add_widget(Label())
         view = LabButton(text="View", size_hint_x=None, width=dp(64))
@@ -1510,7 +1531,8 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             return
         try:
             from .native_schedule import sync_schedules
-            self.notification_status.text=sync_schedules(self.model.store,self.model.data_provider,platform)
+            self.notification_status.text=sync_schedules(self.model.store, self.model.data_provider, platform,
+                                                          report=self.report_delivery)
             permission_key=f"{platform}_notification_permission_asked_v1"
             if platform in ("android","ios") and not self.model.data_provider.cache.preference(permission_key,False):
                 from .daily_notifications import enabled_lines
@@ -1520,6 +1542,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                     self.model.data_provider.cache.set_preference(permission_key,True)
                     phone_notifier_class().request_permission(lambda allowed:self._on_ui(self.sync_notification_schedule))
         except Exception as error:
+            self.report_delivery("Check schedule in Settings")
             logging.exception("Native daily schedule could not be configured")
             self.notification_status.text="Daily scheduling could not be configured. Reopen Settings and share the request log."
             self.model.data_provider.cache.operation("notification-scheduler",platform,"failed",
@@ -1550,6 +1573,34 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.refresh()
         except (RuntimeError,ValueError,sqlite3.Error,OSError) as error:
             self.message(f"Could not open the refreshed cache: {error}",True)
+
+    def clear_undo(self, *_):
+        self.undo_line = None
+        for button in (getattr(self, 'result_undo', None), getattr(self, 'home_undo', None)):
+            if button and button.parent:
+                button.parent.remove_widget(button)
+        if getattr(self, '_undo_timeout', None):
+            self._undo_timeout.cancel()
+            self._undo_timeout = None
+
+    def offer_undo(self, line):
+        self.clear_undo()
+        archive = self.model.archive_lines()
+        if not archive or not line:
+            return
+        entry = archive[0]
+        if (entry.counter, entry.scenario, entry.period, entry.target_frequency, entry.history_start, entry.history_end) != (
+                line.counter, line.scenario, line.period, line.target_frequency, line.history_start, line.history_end):
+            return
+        self.undo_line = entry
+        def button():
+            action = LabButton(text=f"Undo archive · {entry.display_name}", shorten=True, shorten_from="right")
+            action.bind(width=lambda widget, w: setattr(widget, "text_size", (w-dp(12), None)))
+            action.bind(on_release=lambda *_: self.restore_unsaved(entry, undo=True))
+            return action
+        self.home_undo, self.result_undo = button(), button()
+        self.results_toolbar.add_widget(self.result_undo)
+        self._undo_timeout = Clock.schedule_once(self.clear_undo, 10)
 
     def open_unsaved_history(self, *_):
         content = BoxLayout(orientation="vertical", spacing=dp(10),padding=dp(10))
@@ -1585,15 +1636,20 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         close.bind(on_release=self.history_popup.dismiss)
         self.history_popup.open()
 
-    def restore_unsaved(self, line):
+    def restore_unsaved(self, line, undo=False):
         try:
             self.model.store.restore(line.id)
-            self.history_popup.dismiss()
+            if not undo:
+                self.history_popup.dismiss()
+            self.clear_undo()
             self.refresh()
             self.sync_notification_schedule()
             self.message(f"Restored {line.display_name} for {line.counter} · {line.scenario}.")
         except (ValueError,sqlite3.Error) as error:
-            self.history_status.text = str(error)
+            if undo:
+                self.message(str(error), True)
+            else:
+                self.history_status.text = str(error)
 
     def _build_notification_settings(self):
         self.settings_panel = Panel()
@@ -1733,6 +1789,30 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.api_status.text = "Data connection check succeeded."
         self._update_api_status()
 
+    def retry_quote(self, security, button):
+        """Refresh one saved security without navigating or retuning any SMA."""
+        if self.busy or self.history_loading or self.closed:
+            return
+        if security.key == self.model.dataset.counter and self.model.dataset.prices:
+            self.refresh_current_prices()
+            return
+        button.disabled = True
+        button.text = 'Checking…'
+
+        def complete(future):
+            if self.closed:
+                return
+            try:
+                future.result()
+            except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+                self.message(display_text(exc), True)
+            button.disabled = False
+            button.text = f'Retry {security.ticker} prices'
+            self._refresh_saved()
+
+        future = self.market_executor.submit(self.model.data_provider.historical_data, security, force=True)
+        future.add_done_callback(lambda done: self._on_ui(lambda: complete(done)))
+
     def refresh_current_prices(self, *_, full=False):
         if self.closed or self.history_loading or self.busy:
             return
@@ -1763,7 +1843,10 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         self._set_busy(False)
         try:
             data, result = future.result()
+            # A price retry cannot discard a pending history edit or unfreeze a saved window.
+            start, end, editing = self.model.history_start, self.model.history_end, self.model.editing_line_id
             self.model.apply_dataset(data)
+            self.model.history_start, self.model.history_end, self.model.editing_line_id = start, end, editing
             if result:
                 self.model.apply_result(result)
                 self.model.viewing_saved = was_saved
@@ -2240,6 +2323,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         def archive(*_):
             if self.on_delete(saved):
                 self.rename_popup.dismiss()
+                self.saved_sheet.dismiss()
                 self.message("Line archived. Restore it from Archive on Home.",quiet=True)
             else:
                 self.rename_status.text="Could not archive this line. Please try again."

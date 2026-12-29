@@ -1,4 +1,4 @@
-const CACHE = "sma-shell-0.20.1";
+const CACHE = "sma-shell-0.21.0";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {

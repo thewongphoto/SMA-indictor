@@ -433,11 +433,10 @@ nav button[aria-current] {
   background: var(--accent-tint);
   color: var(--accent);
 }
-.ranges {
-  overflow-x: auto;
-}
-.ranges button {
-  min-width: 44px;
+.ranges { flex-wrap: wrap; }
+.ranges button { min-width: 44px; min-height: 44px; }
+@media (max-width: 377px) {
+  .ranges:has(button:nth-child(6)) button { flex-basis: 21%; }
 }
 .line-row {
   display: flex;
@@ -998,13 +997,13 @@ a {
 .chart-plot .chart-axes, .chart-plot .chart-tooltip, .chart-plot .inspection-points { pointer-events: none; }
 .chart-axes text, .chart-empty { fill: var(--text-muted); font-family: Manrope, sans-serif; font-size: 18px; font-weight: 400; }
 .chart-tooltip text { fill: var(--text); font-family: Manrope, sans-serif; font-size: 18px; font-weight: 400; }
-.chart-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; margin: 0 0 8px; color: var(--text-muted); font-size: 10px; }
+.chart-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; margin: 0 0 8px; color: var(--text-muted); font-size: 12px; }
 .chart-legend > span { display: inline-flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
 .chart-legend i { display: inline-block; width: 24px; height: 3px; border-radius: 3px; flex-shrink: 0; }
 .chart-legend .legend-plus { width: 13px; height: 13px; margin: 0; }
 .chart-inspection { display: grid; gap: 3px; border-top: 1px solid var(--divider); padding-top: 10px; font-size: 12px; overflow-wrap: anywhere; }
 .chart-inspection > span { color: var(--text-muted); }
-.chart-touch-hint { margin: 8px 0 0; font-size: 10px; }
+.chart-touch-hint { margin: 8px 0 0; font-size: 12px; }
 .ranges { gap: 5px; }
 .ranges button { font-size: 12px; font-weight: 700; }
 @media (max-width: 359px) { .detail-header h1 { font-size: 12px; } .chart-change { gap: 6px; } }
@@ -1018,3 +1017,19 @@ a {
 .history-stale .chart-section {opacity:.5;} .history-caption {font-size:11px;margin:8px 0;}
 .history-sheet .primary {width:100%;margin-top:12px;}
 .save-history-choice button {width:100%;}
+
+.quote-status { font-size: 13px; line-height: 1.5; color: var(--text-muted); margin: 4px 0 8px; }
+.quote-warning { margin-top: 6px; padding: 10px 12px 2px; border-radius: 12px; background: var(--control); color: var(--text); }
+.quote-warning span { display: block; font-weight: 700; }
+.quote-warning .text { min-height: 44px; padding: 0; }
+.quote-warning span:only-child { padding-bottom: 8px; }
+.delivery { font-size: 13px; color: var(--text); font-weight: 700; margin: 4px 0 8px; }
+.saved-row small { white-space: normal; overflow-wrap: anywhere; }
+.frequency-match { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.frequency-values { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
+.frequency-values span { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.frequency-values b { color: var(--text); font-size: 22px; overflow-wrap: anywhere; }
+.frequency-match strong { color: var(--text); }
+.archive-notice { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 4px 12px; color: var(--text); background: var(--accent-tint); border-radius: 12px; font-size: 14px; }
+.archive-notice span { overflow-wrap: anywhere; }
+.archive-notice button { flex-shrink: 0; min-height: 44px; }

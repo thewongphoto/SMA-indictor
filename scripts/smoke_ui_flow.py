@@ -58,8 +58,15 @@ class FlowSmoke(MobileYahooSmoke):
         yield from self.frames(4)
         samples=[]
         ui.preference_reveal.bind(progress=lambda _,value:samples.append(value))
-        self.tap(ui.security_match_buttons[0])
-        yield lambda:not ui.history_loading
+        with patch.object(self.provider, 'historical_data', side_effect=RuntimeError("Fixture unavailable")):
+            self.tap(ui.security_match_buttons[0])
+            yield lambda:not ui.history_loading
+        assert ui.search_retry_button.text == 'Retry AAPL history'
+        with patch.object(self.provider, 'search', wraps=self.provider.search) as lookup:
+            ui.search_retry_button.dispatch('on_release')
+            yield lambda:not ui.history_loading
+            lookup.assert_not_called()
+        assert ui.search_error_card.parent is None
         yield lambda:ui.preference_reveal.progress==1
         yield from self.frames(4)
         assert ui.manager.current_screen is builder

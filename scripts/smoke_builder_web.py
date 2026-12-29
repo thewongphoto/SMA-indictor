@@ -186,9 +186,18 @@ def main():
                     match.click()
                     expect(page.locator('.error[role="alert"]')).to_contain_text("Fixture history unavailable")
                     expect(builder).to_have_count(0)
-                    behavior["fail_history"] = False
+                    expect(match).to_have_count(0)
+                    before = len(calls)
+                    page.get_by_role("button", name="Back to matches").click()
+                    expect(match).to_be_visible()
+                    assert len(calls) == before
                     match.click()
+                    expect(page.locator('.error[role="alert"]')).to_contain_text("Fixture history unavailable")
+                    behavior["fail_history"] = False
+                    before = len(calls)
+                    page.get_by_role("button", name="Retry VOO history").click()
                     expect(heading).to_be_visible()
+                    assert [row[0] for row in calls[before:]] == ["chart"]
                     expect(builder).to_contain_text("Vanguard S&P 500 ETF")
                     expect(builder.locator("img")).to_have_attribute("src", "/logos/vanguard.png")
                     # Back while job creation is in flight must cancel its late

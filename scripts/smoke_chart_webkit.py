@@ -114,6 +114,8 @@ def main():
                 expect(inspection).to_contain_text('Long-term trend: Unavailable (warm-up/gap)')
                 page.get_by_role('switch',name='Show Long-term trend',exact=True).click()
                 expect(plot.locator('[data-series="saved-2"]')).to_have_count(0)
+                expect(page.locator('.frequency-match')).to_contain_text('Saved line')
+                expect(plot.locator('[data-series="active"]')).to_have_count(0)
                 expect(inspection).not_to_contain_text('Long-term trend')
                 expect(tooltip).not_to_contain_text('Long-term trend')
                 expect(inspection).to_contain_text('Quick swing: $')

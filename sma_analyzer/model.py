@@ -24,6 +24,7 @@ class PlotLine:
     name: str = ""
     history_start: str = ""
     history_end: str = ""
+    preview: bool = False
 
 
 class AnalyzerModel:
@@ -250,6 +251,7 @@ class AnalyzerModel:
                     "active", self.result.period, self.result.target_frequency, self.result.sma, True,
                     self.result_color_index(),
                     self.current_line_name(), self.result.history_start,self.result.history_end,
+                    preview=self.current_saved_line() is None,
                 )
         return list(lines.values())
 

@@ -70,8 +70,12 @@ def main():
                         page.get_by_label("Owner password").fill(env["APP_PASSWORD"])
                         page.get_by_role("button", name="Sign in", exact=True).click()
                         page.wait_for_url(ORIGIN + "/setup")
-                        assert api.get(ORIGIN + "/api/session").json() == {"storage": "local", "owner": True}
-                        assert api.get(ORIGIN + "/api/push/config").status == 200
+                        # Chromium honours Secure cookies on loopback. Playwright's
+                        # standalone request client can omit them over HTTP.
+                        # Check the signed-in and signed-out states in the same browser.
+                        session = page.evaluate("fetch('/api/session').then(r => r.json())")
+                        assert session == {"storage": "local", "owner": True}
+                        assert page.evaluate("fetch('/api/push/config').then(r => r.status)") == 200
                         # A separate installation never inherits owner access.
                         visitor = browser.new_context()
                         assert visitor.request.get(ORIGIN + "/api/push/config").status == 401
@@ -79,7 +83,7 @@ def main():
                         page.goto(ORIGIN + "/setup/login")
                         page.get_by_role("button", name="Sign out of owner setup").click()
                         expect(page.get_by_label("Owner password")).to_be_visible()
-                        assert api.get(ORIGIN + "/api/push/config").status == 401
+                        assert page.evaluate("fetch('/api/push/config').then(r => r.status)") == 401
                         # Expired and forged owner cookies must still be rejected.
                         for cookie in ("1.invalid", "9999999999999.forged"):
                             context.add_cookies([{"name": "sma_session", "value": cookie, "url": ORIGIN}])

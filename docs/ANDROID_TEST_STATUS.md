@@ -1,9 +1,24 @@
 # Validation and build status
 
-Current source is **0.21.1**. The matching Android build tag is **apk-v0.21.1**.
+Current source is **0.22.0**. The matching Android build tag is **apk-v0.22.0**.
 Native build completion must be checked in
 [GitHub Actions](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml).
 A published tag or uploaded diagnostic ZIP alone does not prove an APK exists.
+
+## Android and iPhone web 0.22.0
+
+The [backtest review](PLATFORM_RELEASES.md#android-and-iphone-web-0220)
+covers the comparison table at widths of 320 and 390 pixels.
+Local validation passed 374 Python tests, the 12 Android UI checks, the
+extra Yahoo transport fixture, the production web build, 43 JavaScript
+tests, PostgreSQL checks, nine browser suites and the builder comparison.
+The logo animation test exceeded the first frame limit during a concurrent
+run and passed under lighter load with the same timing limit.
+
+Check the signed APK on a phone by updating over the prior installation, opening a
+renamed line and changing the investment horizon. Verify the line name,
+colour and alert preferences survive. Compare the three strategies and
+open both native help buttons.
 
 ## Android 0.21.1
 

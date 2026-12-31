@@ -51,10 +51,10 @@ from .viewport import available_timelines
 from .widgets import (TimelineSelector, RoundedSelector, LegendItem, LegendSymbol,
                       IconButton, IconSymbol, RuleSwitch, SecurityMatchButton,
                       SecurityIdentity, SecurityIdentityButton, SavedSecurityGroup)
-from .widgets import PreferenceReveal, ColorOption, ChipSelector, ShareBar
-from .theme import SUNKEN, SECONDARY_BAR, BORDER, SURFACE as SURFACE_PANEL
+from .widgets import PreferenceReveal, ColorOption, ChipSelector, BacktestNumber, StrategyHelp
+from .theme import SUNKEN, BORDER, SURFACE as SURFACE_PANEL
 from .watchlist import watchlist
-from .backtest_text import backtest_span, gain_phrase
+from .backtest_text import backtest_span, dollars, signed_percent
 from .notifications import evaluate_eod, evaluate_dataset_eod, deliver_alerts, AndroidNotifier, Alert
 from .android_window import AndroidWindow
 from .backtest import compare_investments, period_sessions
@@ -2116,9 +2116,74 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
         years.bind(on_text_validate=callback, focus=self._editor_focus)
         return heading, period, years, holder
 
-    BACKTEST_ROWS = (("crossings", "At upward crossings"),
-                     ("dca", "At equal intervals"),
-                     ("random", "At random dates"))
+    BACKTEST_ROWS = (("crossings", "Crossings"), ("dca", "Equal intervals"), ("random", "Random"))
+
+    def _build_comparison(self, panel):
+        """Use the same three column widths for the headings and every strategy."""
+        widths = (.37, .33, .30)
+        heading = BoxLayout(size_hint_y=None, height=sp(38), spacing=dp(6))
+        for index, title in enumerate(("Strategy", "Ending value\nReturn", "vs crossings")):
+            heading.add_widget(WrappedLabel(text=title, font_size=sp(12), color=MUTED,
+                                            size_hint_x=widths[index], halign="right" if index else "left",
+                                            pos_hint={"center_y": .5}))
+        panel.add_widget(heading)
+        self.backtest_values, self.backtest_returns = {}, {}
+        self.backtest_gaps, self.backtest_differences = {}, {}
+        self.backtest_captions, self.backtest_subcaptions, self.backtest_info_buttons = {}, {}, {}
+
+        def column(parent, width):
+            box = BoxLayout(orientation="vertical", spacing=dp(1), size_hint=(width, None),
+                            pos_hint={"center_y": .5})
+            box.bind(minimum_height=box.setter("height"))
+            parent.add_widget(box)
+            return box
+
+        for key, title in self.BACKTEST_ROWS:
+            divider = Widget(size_hint_y=None, height=dp(1))
+            with divider.canvas:
+                Color(*BORDER)
+                rect = Rectangle(pos=divider.pos, size=divider.size)
+            divider.bind(pos=lambda w, pos, line=rect: setattr(line, "pos", pos),
+                         size=lambda w, size, line=rect: setattr(line, "size", size))
+            panel.add_widget(divider)
+            row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(6))
+            if key == "crossings":
+                words = column(row, widths[0])
+            else:
+                help_button = StrategyHelp(size_hint_x=widths[0])
+                help_button.bind(on_release=lambda _, scenario=key: self.show_backtest_help(scenario))
+                self.backtest_info_buttons[key] = help_button
+                row.add_widget(help_button)
+                words = column(help_button, 1)
+                help_button.add_widget(IconSymbol("info", size=(dp(20), dp(24)), pos_hint={"center_y": .5}))
+            caption = WrappedLabel(text=title, font_size=sp(13), bold=True)
+            words.add_widget(caption)
+            self.backtest_captions[key] = caption
+            if key != "dca":
+                sub = WrappedLabel(text="500 samples" if key == "random" else "", color=MUTED, font_size=sp(12))
+                words.add_widget(sub)
+                self.backtest_subcaptions[key] = sub
+
+            values = column(row, widths[1])
+            self.backtest_values[key] = BacktestNumber(15, bold=True, color=TEXT)
+            self.backtest_returns[key] = BacktestNumber(13, bold=True, color=MUTED)
+            values.add_widget(self.backtest_values[key])
+            values.add_widget(self.backtest_returns[key])
+            gaps = column(row, widths[2])
+            if key == "crossings":
+                self.backtest_baseline = WrappedLabel(text="Baseline", color=MUTED, font_size=sp(12), halign="right")
+                gaps.add_widget(self.backtest_baseline)
+            else:
+                self.backtest_gaps[key] = BacktestNumber(14, bold=True, color=TEXT)
+                self.backtest_differences[key] = BacktestNumber(12, color=MUTED)
+                gaps.add_widget(self.backtest_gaps[key])
+                gaps.add_widget(self.backtest_differences[key])
+
+            def fit(*_, target=row, cells=(words, values, gaps)):
+                target.height = max(dp(48), *(cell.height for cell in cells))
+            for cell in (words, values, gaps):
+                cell.bind(height=fit)
+            panel.add_widget(row)
 
     def _refresh_table(self):
         # Keep the controls alive: refreshing after a save/hide must retain the period.
@@ -2135,57 +2200,15 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             (self.backtest_heading, self.backtest_period,
              self.backtest_years, self.backtest_custom_holder) = self._add_investment_horizon(
                 panel, self._refresh_backtest,
-                heading_text="Three ways to make the same number of buys over the same period.",
+                heading_text="Amount invested per strategy",
                 heading_muted=True)
             self.backtest_contribution = WrappedLabel(color=MUTED, font_size=sp(12), bold=True)
             panel.add_widget(self.backtest_contribution)
             self.backtest_details = WrappedLabel(color=MUTED, font_size=sp(12))
             panel.add_widget(self.backtest_details)
-            self.backtest_values, self.backtest_differences = {}, {}
-            self.backtest_captions, self.backtest_subcaptions = {}, {}
-            self.backtest_info_buttons, self.backtest_bars, self.backtest_gains = {}, {}, {}
-            for key, title in self.BACKTEST_ROWS:
-                row = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
-                row.bind(minimum_height=row.setter("height"))
-                top = BoxLayout(size_hint_y=None, spacing=dp(10))
-                words = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(1))
-                words.bind(minimum_height=words.setter("height"))
-                caption = WrappedLabel(text=title, bold=True, font_size=sp(14))
-                words.add_widget(caption)
-                sub_row = BoxLayout(size_hint_y=None, height=dp(20), spacing=dp(2))
-                sub = WrappedLabel(text="", color=MUTED, font_size=sp(12), pos_hint={"center_y": .5})
-                sub_row.add_widget(sub)
-                sub.bind(height=lambda _, height, box=sub_row: setattr(box, "height", max(dp(20), height)))
-                if key != "crossings":
-                    info = IconButton(kind="info", pos_hint={"center_y": .5})
-                    info.bind(on_release=lambda _, scenario=key: self.show_backtest_help(scenario))
-                    sub_row.add_widget(info)
-                    sub_row.height = dp(44)
-                    self.backtest_info_buttons[key] = info
-                words.add_widget(sub_row)
-                top.add_widget(words)
-                numbers = BoxLayout(orientation="vertical", size_hint=(None, None), width=dp(150), spacing=dp(1))
-                numbers.bind(minimum_height=numbers.setter("height"))
-                value = WrappedLabel(text="—", bold=True, font_size=sp(15), halign="right")
-                difference = WrappedLabel(text="", font_size=sp(12), bold=True, halign="right", color=MUTED)
-                numbers.add_widget(value)
-                numbers.add_widget(difference)
-                top.add_widget(numbers)
-                fit = lambda *_, box=top, a=words, b=numbers: setattr(box, "height", max(a.height, b.height))
-                words.bind(height=fit)
-                numbers.bind(height=fit)
-                row.add_widget(top)
-                bar = ShareBar(fill=list(ACCENT if key == "crossings" else SECONDARY_BAR))
-                row.add_widget(bar)
-                gain = WrappedLabel(text="", color=MUTED, font_size=sp(11))
-                row.add_widget(gain)
-                panel.add_widget(row)
-                self.backtest_captions[key], self.backtest_subcaptions[key] = caption, sub
-                self.backtest_values[key], self.backtest_bars[key], self.backtest_gains[key] = value, bar, gain
-                if key == "crossings":
-                    self.backtest_gain = difference
-                else:
-                    self.backtest_differences[key] = difference
+            self._build_comparison(panel)
+            panel.add_widget(WrappedLabel(text="Returns use the amount invested. The last column compares "
+                                              "ending values with crossings.", color=MUTED, font_size=sp(12)))
             self.backtest_stat = BoxLayout(size_hint_y=None, height=dp(64), spacing=dp(12), padding=dp(12))
             with self.backtest_stat.canvas.before:
                 Color(*SUNKEN)
@@ -2206,7 +2229,7 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.crossing_details_button = LabButton(text="All upward crossings  ›")
             self.crossing_details_button.bind(on_release=self.show_more_crossings)
             panel.add_widget(self.crossing_details_button)
-        self.backtest_subcaptions["crossings"].text = f"Your {self.model.current_line_name()} signals"
+        self.backtest_subcaptions["crossings"].text = self.model.current_line_name() if self.model.result else ""
         self._refresh_backtest()
 
     def show_color_picker(self,*_):
@@ -2346,64 +2369,49 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
             self.backtest_years.focus = False
         self.backtest_custom_holder.show(custom,animate=True)
         self.backtest_report = None
-        prefix = "$"
-        self.backtest_unit.text = f"{prefix}100 per buy"
+        self.backtest_unit.text = "$100 per buy"
+        self.backtest_heading.text = "Amount invested per strategy"
         self.backtest_contribution.text = ""
-        self.backtest_gain.text = ""
         self.backtest_rank.text = "—"
+        self.backtest_note.text = ""
         self.crossing_details_button.disabled = self.model.result is None
-        for key in self.backtest_values:
-            self.backtest_values[key].text = "—"
-            self.backtest_bars[key].share = 0
-            self.backtest_gains[key].text = ""
-        for difference in self.backtest_differences.values():
-            difference.text = ""
+        for group in (self.backtest_values, self.backtest_returns, self.backtest_gaps, self.backtest_differences):
+            for label in group.values():
+                label.text = "—"
+        for label in self.backtest_returns.values():
+            label.color = MUTED
         if self.model.result is None:
             self.backtest_details.text = "Optimize or view a saved SMA to compare investments."
-            self.backtest_note.text = ""
-            self._set_backtest_captions("—")
             return
         try:
             data, result = self.model.dataset, self.model.result
             dates = data.dates if not getattr(data, "is_simulated", True) else None
-            prefix = "$"
-            self.backtest_unit.text = f"{prefix}100 per buy"
             sessions = period_sessions(self.backtest_period.text, self.backtest_years.text, len(data.prices), dates)
             report = compare_investments(data.prices, result.sma, result.events, sessions, dates)
             self.backtest_report = report
             count = len(report.crossings.indices)
-            self._set_backtest_captions(count)
-            self.backtest_contribution.text = f"{count} buys each · " + backtest_span(data, report, dates)
+            self.backtest_heading.text = f"${report.crossings.invested:,.0f} invested per strategy"
+            self.backtest_contribution.text = f"{count} {'buy' if count == 1 else 'buys'} each · " + backtest_span(data, report, dates)
             self.backtest_details.text = ""
-            gain = report.crossings.return_percent
-            self.backtest_gain.text = "N/A" if gain is None else f"{gain:+.1f}% on contributions"
-            self.backtest_gain.color = MUTED if gain is None else ACCENT if gain >= 0 else ERROR
             if report.outperformance_percent is not None:
                 self.backtest_rank.text = f"{report.outperformance_percent:.0f}%"
                 self.backtest_note.text = ("of the 500 random samples paid a higher average price than the "
                                            "crossing buys.")
             else:
-                self.backtest_note.text = "No upward crossings in this period; no purchase comparison is available."
-            largest = max((getattr(report, key).ending_value for key in self.backtest_values), default=0)
+                self.backtest_note.text = "No upward crossings in this period. There were no purchases to compare."
             for key, value in self.backtest_values.items():
                 scenario = getattr(report, key)
-                value.text = f"{prefix}{scenario.ending_value:,.0f}"
-                self.backtest_bars[key].share = scenario.ending_value/largest if largest > 0 else 0
-                self.backtest_gains[key].text = gain_phrase(scenario.ending_value, scenario.invested, prefix)
-                if key in self.backtest_differences:
-                    percent = scenario.difference_percent(report.crossings)
-                    label = self.backtest_differences[key]
-                    label.text = "N/A vs crossings" if percent is None else f"{percent:+.1f}% vs crossings"
-                    label.color = MUTED if percent is None else ACCENT if percent > 0 else ERROR if percent < 0 else MUTED
+                value.text = dollars(scenario.ending_value)
+                rate = self.backtest_returns[key]
+                rate.text = signed_percent(scenario.return_percent)
+                rate.color = ACCENT if rate.text.startswith("+") else ERROR if rate.text.startswith("−") else MUTED
+                if key != "crossings" and report.crossings.invested:
+                    gap = scenario.ending_value - report.crossings.ending_value
+                    self.backtest_gaps[key].text = dollars(gap, signed=True)
+                    self.backtest_differences[key].text = signed_percent(scenario.difference_percent(report.crossings))
         except ValueError as error:
             self.backtest_details.text = str(error)
-            self.backtest_note.text = ""
-            self._set_backtest_captions("—")
         self.refresh_guide()
-
-    def _set_backtest_captions(self, count):
-        self.backtest_subcaptions["dca"].text = "Regular buys, evenly spaced"
-        self.backtest_subcaptions["random"].text = "Most common of 500 samples"
 
     def show_backtest_help(self, scenario):
         if scenario == "dca":
@@ -2418,11 +2426,11 @@ class AnalyzerScreen(GuidedExperience, Experience, FloatLayout):
                     "the most frequent dollar value defines the most common group. The displayed ending value "
                     "uses an actual sample closest to that dollar value, with $100 invested at each purchase. "
                     "The outperformance percentage counts random samples whose arithmetic average purchase price "
-                    "is strictly higher than scenario a's average crossing price; ties are excluded.")
+                    "is strictly higher than the average crossing price. Ties are excluded.")
             report = self.backtest_report
             if report is not None and report.random_mode is not None:
                 mode = report.random_mode
-                text += f" Current mode: ${mode.rounded_price:,.0f} ({mode.frequency} of 500 samples)."
+                text += f" The most common price was ${mode.rounded_price:,.0f} ({mode.frequency} of 500 samples)."
         content = BoxLayout(orientation="vertical", spacing=dp(12), padding=dp(12))
         scroll = ScrollView()
         label = WrappedLabel(text=text, font_size=sp(14))

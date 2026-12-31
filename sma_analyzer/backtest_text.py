@@ -1,5 +1,6 @@
-"""Plain-language backtest copy shared by the native card and its checks (design 2b)."""
+"""Labels and signed figures for the equal-budget backtest."""
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
 from .policy import CALENDAR_DAYS_PER_YEAR
 
@@ -13,14 +14,24 @@ def backtest_span(data, report, dates):
     return f"{years:.1f} simulated years"
 
 
-def gain_phrase(ending_value, invested, prefix):
-    """'+$186 gain on $1,200 contributed', or a loss, or no buys."""
-    if not invested:
-        return "No buys in this period"
-    change = ending_value - invested
-    sign = "+" if change >= 0 else "−"
-    word = "gain" if change >= 0 else "loss"
-    return f"{sign}{prefix}{abs(change):,.0f} {word} on {prefix}{invested:,.0f} contributed"
+def _sign(rounded):
+    """A rounded tie has no sign, including negative zero."""
+    return "+" if rounded > 0 else "−" if rounded < 0 else ""
+
+
+def dollars(value, *, signed=False):
+    if value is None:
+        return "—"
+    rounded = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    sign = _sign(rounded) if signed or rounded < 0 else ""
+    return f"{sign}${abs(rounded):,.2f}"
+
+
+def signed_percent(value):
+    if value is None:
+        return "—"
+    rounded = Decimal(str(value)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{_sign(rounded)}{abs(rounded):.1f}%"
 
 
 def calendar_years(report, dates):

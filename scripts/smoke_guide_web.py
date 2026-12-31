@@ -44,7 +44,9 @@ def main():
                     expect(page.locator('.target-preference .history-row')).to_contain_text('All available')
                     expect(page.locator('.backtest .segments button[aria-pressed="true"]')).to_have_text('Max')
                     assert page.locator('.backtest-row').count()==3
-                    assert page.locator('.backtest-row .bar').count()==3
+                    table=page.get_by_role('table',name='Investment strategy comparison')
+                    expect(table.get_by_role('columnheader')).to_have_text(['Strategy','Ending value Return','vs crossings'],use_inner_text=True)
+                    expect(table.locator('.backtest-gap small').first).to_have_text('Baseline')
                     assert page.locator('.chart-plot').count()==1 and page.locator('.ranges button').count()==7
                     assert 'Vanguard S&P 500 ETF' in page.locator('.chart-identity').inner_text()
                     assert 'buys each' in page.locator('.backtest-summary').inner_text()
@@ -55,10 +57,15 @@ def main():
                     period=int(re.search(r'(\d+)-day',page.locator('.status').inner_text()).group(1))
                     reports[engine]=dict(target=4,period=period,horizon='Max',price=page.locator('.price').inner_text(),
                         ending_values=page.locator('.backtest-value strong').all_inner_texts(),
+                        returns=page.locator('.backtest-value small').all_inner_texts(),
+                        gaps=page.locator('.backtest-gap strong').all_inner_texts(),
+                        relative=page.locator('.backtest-gap small').all_inner_texts()[1:],
                         intro=True,status=True,chart=True,ranges=True,history=True,signals=True,
                         backtest=True,gains=True,random_stat=True,crossing_list=True)
                     assert period==expected.result.period
-                    assert reports[engine]['ending_values']==[f'${getattr(expected.report,k).ending_value:,.0f}' for k in ('crossings','dca','random')]
+                    assert reports[engine]['ending_values']==[f'${getattr(expected.report,k).ending_value:,.2f}' for k in ('crossings','dca','random')]
+                    assert reports[engine]['gaps']==['+$7.34','−$12.42']
+                    assert reports[engine]['relative']==['+0.6%','−1.0%']
                     for width in (320,390):
                         page.set_viewport_size({'width':width,'height':844})
                         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

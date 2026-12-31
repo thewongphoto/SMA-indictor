@@ -128,7 +128,7 @@ class FlowSmoke(MobileYahooSmoke):
         assert "Recovery plan" in ui.legend_labels and ui.chart.series[-1].name=="Recovery plan"
         assert "Recovery plan" in ui.saved_rows[saved.id]["title"].text
         assert "Recovery plan" in ui.landing_saved_rows[saved.id]["title"].text
-        assert ui.backtest_subcaptions["crossings"].text=="Your Recovery plan signals"
+        assert ui.backtest_subcaptions["crossings"].text=="Recovery plan"
         assert "Recovery plan" in ui.saved_menu_label.text
         assert ui.backtest_details.text==""
         self.capture("named-chart")

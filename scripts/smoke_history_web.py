@@ -64,6 +64,7 @@ def main():
                     page.get_by_role('button',name='Find best SMA for 4 signals / year').click()
                     page.get_by_role('button',name='Save',exact=True).wait_for(timeout=180000)
                     expect(page.get_by_text(f'Price is {"above" if sample.prices[-1]>expected.sma[-1] else "below"} its {expected.period}-day line',exact=True)).to_be_visible()
+                    expect(page.locator('.backtest-row th small').first).to_have_text(f'SMA ({expected.period} days) · {a[:4]}–{b[:4]}')
                     # Changing a target must never save the previously calculated frequency.
                     save = page.get_by_role('button',name='Save',exact=True)
                     page.locator('.target-preference').get_by_role('button',name='12',exact=True).click()

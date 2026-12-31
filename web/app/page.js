@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Chart from "./chart";
+import BacktestComparison from "./backtest-comparison";
 import QuoteStatus from "./quote-status";
 import Signup from "./signup";
 import Dialog from "./dialog";
@@ -1012,8 +1013,7 @@ export default function App() {
                     <span className="small">$100 per buy</span>
                   </div>
                   <p className="muted">
-                    Three ways to make the same number of buys over the same
-                    period.
+                    ${chart.backtest.rows[0].invested.toLocaleString("en-US")} invested per strategy
                   </p>
                   <div className="segments">
                     {["1Y", "3Y", "5Y", "Max", "Custom"].map((value) => (
@@ -1047,88 +1047,19 @@ export default function App() {
                     </form>
                   )}
                   <p className="backtest-summary">
-                    {chart.backtest.rows[0].indices.length} buys each ·{" "}
+                    {chart.backtest.rows[0].indices.length} {chart.backtest.rows[0].indices.length === 1 ? "buy" : "buys"} each ·{" "}
                     {chart.backtest.span}
                   </p>
-                  {chart.backtest.rows.map((row, i) => {
-                    const prefix = "$";
-                    const largest = Math.max(
-                      1,
-                      ...chart.backtest.rows.map((x) => x.ending_value),
-                    );
-                    const change = row.ending_value - row.invested;
-                    const comparison = i
-                      ? row.difference === null
-                        ? "N/A vs crossings"
-                        : `${row.difference >= 0 ? "+" : ""}${row.difference.toFixed(1)}% vs crossings`
-                      : row.return_percent === null
-                        ? "N/A"
-                        : `${row.return_percent >= 0 ? "+" : ""}${row.return_percent.toFixed(1)}% on contributions`;
-                    const value = i ? row.difference : row.return_percent;
-                    return (
-                      <div className="backtest-row" key={row.key}>
-                        <div>
-                          <span>
-                            <strong>
-                              {
-                                [
-                                  "At upward crossings",
-                                  "At equal intervals",
-                                  "At random dates",
-                                ][i]
-                              }
-                            </strong>
-                            <small>
-                              {
-                                [
-                                  `Your ${
-                                    chart.lines.find(
-                                      (saved) =>
-                                        saved.period === chart.result.period && sameHistory(saved,chart.result),
-                                    )?.name ||
-                                    `SMA (${chart.result.period} days)`
-                                  } signals`,
-                                  "Regular buys, evenly spaced",
-                                  "Most common of 500 samples",
-                                ][i]
-                              }
-                            </small>
-                          </span>
-                          <span className="backtest-value">
-                            <strong>
-                              {prefix}
-                              {Math.round(row.ending_value).toLocaleString(
-                                "en-US",
-                              )}
-                            </strong>
-                            <small
-                              className={
-                                value === null || value === 0
-                                  ? ""
-                                  : value < 0
-                                    ? "negative"
-                                    : "positive"
-                              }
-                            >
-                              {comparison}
-                            </small>
-                          </span>
-                        </div>
-                        <div className={"bar" + (i ? " secondary" : "")}>
-                          <span
-                            style={{
-                              width: `${(100 * row.ending_value) / largest}%`,
-                            }}
-                          />
-                        </div>
-                        <p className="small">
-                          {row.invested
-                            ? `${change >= 0 ? "+" : "−"}${prefix}${Math.round(Math.abs(change)).toLocaleString("en-US")} ${change >= 0 ? "gain" : "loss"} on ${prefix}${Math.round(row.invested).toLocaleString("en-US")} contributed`
-                            : "No buys in this period"}
-                        </p>
-                      </div>
-                    );
-                  })}
+                  <BacktestComparison
+                    rows={chart.backtest.rows}
+                    lineName={selected?.name || [
+                      `SMA (${chart.result.period} days)`,
+                      historyLabel(chart.result, true),
+                    ].filter(Boolean).join(" · ")}
+                  />
+                  <p className="small">
+                    Returns use the amount invested. The last column compares ending values with crossings.
+                  </p>
                   <div className="backtest-stat">
                     <strong>
                       {chart.backtest.outperformance === null
@@ -1137,7 +1068,7 @@ export default function App() {
                     </strong>
                     <p>
                       {chart.backtest.outperformance === null
-                        ? "No upward crossings in this period; no purchase comparison is available."
+                        ? "No upward crossings in this period. There were no purchases to compare."
                         : "of the 500 random samples paid a higher average price than the crossing buys."}
                     </p>
                   </div>

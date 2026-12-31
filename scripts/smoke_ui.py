@@ -29,6 +29,7 @@ os.environ["SMA_DATA_SOURCE"] = "preview"
 from sma_analyzer.app import SMAStockAnalyzerApp, AnalyzerScreen
 from sma_analyzer.android_window import WindowMetrics
 from sma_analyzer.model import AnalyzerModel
+from sma_analyzer.backtest_text import dollars, signed_percent
 from sma_analyzer.storage import LineStore
 from sma_analyzer.engine import crossover_events, simple_moving_average
 from sma_analyzer.palette import line_color
@@ -202,10 +203,14 @@ class SmokeApp(SMAStockAnalyzerApp):
             report = ui.backtest_report
             assert report is not None
             for key, label in ui.backtest_values.items():
-                assert label.text == f"${getattr(report, key).ending_value:,.0f}"
+                scenario = getattr(report, key)
+                assert label.text == f"${scenario.ending_value:,.2f}"
+                assert ui.backtest_returns[key].text == signed_percent(scenario.return_percent)
                 if key in ui.backtest_differences:
-                    delta = getattr(report, key).difference_percent(report.crossings)
-                    assert ui.backtest_differences[key].text == f"{delta:+.1f}% vs crossings"
+                    delta = scenario.difference_percent(report.crossings)
+                    assert ui.backtest_differences[key].text == signed_percent(delta)
+                    gap = scenario.ending_value - report.crossings.ending_value if report.crossings.invested else None
+                    assert ui.backtest_gaps[key].text == dollars(gap, signed=True)
             assert "contributed" not in ui.backtest_details.text.lower()
             assert ui.manager.current == "results"
             self.check(f"target {target}: button, engine, cards, chart markers and investment values")
@@ -223,7 +228,8 @@ class SmokeApp(SMAStockAnalyzerApp):
         ui.backtest_years.text = "invalid"
         ui.backtest_years.dispatch("on_text_validate")
         assert ui.backtest_report is None and "positive number of years" in ui.backtest_details.text
-        assert all(v.text == "—" for v in ui.backtest_values.values())
+        for group in (ui.backtest_values, ui.backtest_returns, ui.backtest_gaps, ui.backtest_differences):
+            assert all(v.text == "—" for v in group.values())
         ui.backtest_years.text = "2"
         ui.backtest_period._dropdown.select("1Y")
         self.check("backtest period/custom controls, equal budgets, invalid input and visibility independence")
@@ -522,7 +528,9 @@ class SmokeApp(SMAStockAnalyzerApp):
                 assert caption.right <= value.parent.x
                 assert value.parent.right <= ui.table_panel.right-dp(12)
                 assert caption.x >= ui.table_panel.x+dp(12)
-                assert ui.backtest_bars[key].width > 0
+                assert value.right == ui.backtest_returns[key].right
+                gap = ui.backtest_gaps.get(key, ui.backtest_baseline)
+                assert value.right <= gap.x and gap.right <= ui.table_panel.right-dp(12)
             ui.show_parameters()
             for _ in range(4): yield
             wide = size[0] >= 760
@@ -1222,18 +1230,17 @@ class SmokeApp(SMAStockAnalyzerApp):
         count = len(ui.backtest_report.crossings.indices)
         assert list(ui.backtest_values) == ["crossings", "dca", "random"]
         assert [ui.backtest_captions[key].text for key in ui.backtest_values] == [
-            "At upward crossings", "At equal intervals", "At random dates"]
-        assert ui.backtest_subcaptions["random"].text == "Most common of 500 samples"
+            "Crossings", "Equal intervals", "Random"]
+        assert ui.backtest_subcaptions["random"].text == "500 samples"
         assert ui.backtest_contribution.text.startswith(f"{count} buys each · ")
         assert ui.backtest_section_title.text == "Backtest" and ui.backtest_unit.text == "$100 per buy"
-        assert ui.backtest_heading.text == "Three ways to make the same number of buys over the same period."
+        assert ui.backtest_heading.text == f"${count * 100:,} invested per strategy"
         assert ui.backtest_heading.y >= ui.backtest_period.top
         assert ui.backtest_period.text == "Max" and list(ui.backtest_period.buttons) == ["1Y", "3Y", "5Y", "Max", "Custom"]
         assert all(button.height >= dp(44) for button in ui.backtest_period.buttons.values())
-        largest = max(getattr(ui.backtest_report, key).ending_value for key in ui.backtest_values)
-        for key in ui.backtest_values:
-            assert abs(ui.backtest_bars[key].share - getattr(ui.backtest_report, key).ending_value/largest) < 1e-9
-            assert "contributed" in ui.backtest_gains[key].text
+        assert ui.backtest_baseline.text == "Baseline"
+        assert all(rate.text.endswith("%") for rate in ui.backtest_returns.values())
+        assert all("$" in gap.text for gap in ui.backtest_gaps.values())
         assert ui.backtest_details.text == ""
         assert "sessions" not in ui.backtest_details.text and "Warm-up" not in ui.backtest_details.text
         assert not hasattr(ui, "crossing_count_label")
@@ -1263,11 +1270,12 @@ class SmokeApp(SMAStockAnalyzerApp):
         result = ui.model.result
         ui.model.result = replace(result, events=())
         ui.refresh()
-        assert all(value.text == "$0" for value in ui.backtest_values.values())
-        assert all(value.text == "N/A vs crossings" for value in ui.backtest_differences.values())
+        assert all(value.text == "$0.00" for value in ui.backtest_values.values())
+        for group in (ui.backtest_returns, ui.backtest_gaps, ui.backtest_differences):
+            assert all(label.text == "—" for label in group.values())
         assert "No upward crossings" in ui.backtest_note.text and ui.backtest_rank.text == "—"
         assert ui.backtest_contribution.text.startswith("0 buys each")
-        assert all(gain.text == "No buys in this period" for gain in ui.backtest_gains.values())
+        assert ui.backtest_heading.text == "$0 invested per strategy"
         ui.model.result = result
         ui.refresh()
         self.check("desktop preview: zero-crossing periods show zero ending values and undefined comparisons")

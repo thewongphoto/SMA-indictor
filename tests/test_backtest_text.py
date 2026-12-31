@@ -1,8 +1,8 @@
-"""Plain-language backtest copy used by the native and web backtest cards (design 2b)."""
+"""Shared backtest labels and native comparison formatting."""
 from types import SimpleNamespace
 from unittest import TestCase
 
-from sma_analyzer.backtest_text import backtest_span, gain_phrase
+from sma_analyzer.backtest_text import backtest_span, dollars, signed_percent
 
 
 class BacktestTextTests(TestCase):
@@ -15,7 +15,19 @@ class BacktestTextTests(TestCase):
         report = SimpleNamespace(start=0, end=503)
         self.assertEqual(backtest_span(None, report, None), "2.0 simulated years")
 
-    def test_gain_loss_and_no_buys(self):
-        self.assertEqual(gain_phrase(1386.2, 1200, "$"), "+$186 gain on $1,200 contributed")
-        self.assertEqual(gain_phrase(1080, 1200, "USD "), "−USD 120 loss on USD 1,200 contributed")
-        self.assertEqual(gain_phrase(0, 0, "$"), "No buys in this period")
+    def test_ending_values_round_half_cents_like_browser_currency(self):
+        self.assertEqual(dollars(1123.445), "$1,123.45")
+        self.assertEqual(dollars(0), "$0.00")
+
+    def test_positive_and_negative_changes(self):
+        self.assertEqual(signed_percent(6.72997), "+6.7%")
+        self.assertEqual(signed_percent(-4.67538), "−4.7%")
+        self.assertEqual(dollars(1123.445, signed=True), "+$1,123.45")
+        self.assertEqual(dollars(508.699645 - 533.649852, signed=True), "−$24.95")
+
+    def test_rounded_tie_and_undefined_are_distinct(self):
+        self.assertEqual(signed_percent(-0.001), "0.0%")
+        self.assertEqual(dollars(0, signed=True), "$0.00")
+        self.assertEqual(dollars(-0.004, signed=True), "$0.00")
+        self.assertEqual(signed_percent(None), "—")
+        self.assertEqual(dollars(None, signed=True), "—")

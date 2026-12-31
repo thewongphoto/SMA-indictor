@@ -255,3 +255,25 @@ library fixture. The browser history suite also runs the phone journey in
 the builder reports using `scripts.check_builder_parity`. Existing installation,
 signup, alert scheduling rules and investment comparison calculations remain
 unchanged. Vercel serves iPhone. Only Android gets an APK tag.
+
+## Android and iPhone web 0.22.0
+
+Review the Backtest table in Charts and the VOO guided example on Kivy,
+Chromium and WebKit. Use controlled prices and compare all three rows at
+320 and 390 pixels. No interaction with a row is needed to see the figures.
+Both apps retain the $100 purchase size, independent investment period and
+separate statistic about random purchase prices.
+
+| Journey | Expected result |
+| --- | --- |
+| Find a security | Choose 12 signals per year in the phone fixture. The 337-day SMA at 1Y has five purchases and $500 invested per strategy. Crossings ends at $533.65 (+6.7%). Equal intervals ends at $508.70 (+1.7%), behind by $24.95 (4.7%). Random ends at $524.58 (+4.9%), behind by $9.07 (1.7%). |
+| Guided example | Start at 4 signals per year and Max. Compare the native and browser reports, including positive and negative gaps. Changing the chart range leaves the investment horizon intact. Finish restores the previous analysis. |
+| Custom period | With no crossings, all three ending values are $0.00. Show a dash for each unavailable rate or gap. Returning to 1Y restores the comparisons. |
+| Saved results | Reopen a renamed line, check its name under Crossings and verify the chart and individual visibility settings. Exercise offline reopening, editing, cancellation and archive recovery. |
+
+Android keeps its two strategy help buttons and native Back handling.
+The web app uses table headings for assistive technology and its existing
+expandable crossing list. Signup, portfolio storage, notifications and
+calculation rules are unchanged. The automated checks use software-rendered
+Kivy and browser phone profiles. Physical phones and live data require
+separate checks.

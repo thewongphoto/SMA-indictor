@@ -1,6 +1,6 @@
 # Current app behaviour and calculation rules
 
-Current Android/desktop source: **0.21.1**; iPhone web: **0.21.0**. Native iPhone
+Android, desktop and iPhone web are at **0.22.0**. Native iPhone
 releases are paused; [the Vercel/PWA app supports local Python and configurable Web Push](docs/PRIVATE_IPHONE_INSTALLATION.md).
 This document describes the current app, including its material limitations.
 
@@ -197,11 +197,11 @@ network request is needed for this comparison.
 
 ## Backtesting
 
-Android 0.19.2 uses this same full Charts/backtesting interface for the guided
+Android uses the full Charts and Backtest interface for the guided
 example. Its introduction and Finish example action precede the VOO identity,
 latest price/change, SMA status, chart/legend/inspection, range chips, signals
 and history controls. The complete backtest shows equal-buy counts/date spans,
-contributions, ending values, gains, comparison bars, random-sample statistic,
+the amount invested, strategy returns, gaps against crossings, random-sample statistic,
 disclaimer and All upward crossings. The guide starts at 4/year, a 1Y chart and
 Max investment horizon; later frequency/history calculations are explicit.
 
@@ -210,18 +210,19 @@ change real notification jobs. Finish, Back, tab changes and cancelled loading
 restore the original model, target, chart bounds and investment controls;
 late lesson/calculation completions cannot replace it. VOO history remains cached
 by the normal provider. The browser guide remains the reference for the information
-shown. Crosspoints 0.20.0 retains both complete guide implementations.
+shown.
 
 The independent horizon selector offers 1Y/3Y/5Y/Max and Custom years.
+N is the number of upward crossings in that period.
 Each scenario contributes USD 100 per purchase and holds fractional units to
 the final eligible close. These are price-ratio comparisons; no historical FX
 conversion is performed for SGD quotes.
 
 | Scenario | Entries |
 | --- | --- |
-| a. At N upward crossings | Interpolated crossing prices within the chosen horizon. |
-| b. At N equal periods | DCA at the start of each of N equal calendar intervals; N=1 uses the start. Missing targets advance to eligible closes with distinct dates. |
-| c. At N random points | 500 reproducible samples of N distinct eligible EOD dates. |
+| Crossings | Interpolated crossing prices within the chosen horizon. |
+| Equal intervals | DCA at the start of each of N equal calendar intervals; N=1 uses the start. Missing targets advance to eligible closes with distinct dates. |
+| Random | 500 reproducible samples of N distinct eligible EOD dates. |
 
 Random sample arithmetic mean purchase prices are rounded to the nearest whole
 dollar, half up. The most frequent dollar group wins; ties prefer the group
@@ -230,12 +231,21 @@ an actual sample nearest the winning dollar, with seed order breaking ties.
 Its ending value uses each individual purchase price, not a budget divided by
 an arithmetic average price.
 
-The panel shows total contributed and ending values, a's growth relative to
-contributions, and b/c ending-value differences versus a. Zero/undefined cases
-are labelled appropriately. The footer ranks a against the 500 random samples
-by the fraction with a **strictly higher arithmetic average purchase price**;
-this is not an ending-return percentile. Fees, taxes, slippage and currency
-movements are excluded; dividends are not added twice.
+The amount invested per strategy is $100 times the number of upward
+crossings in the chosen period. The table shows each strategy's ending
+value and return on that amount. Crossings is the baseline. The last column
+subtracts the baseline ending value from each alternative's ending value
+before rounding. The percentage divides that difference by the baseline
+ending value. A strategy can gain money and still trail crossings.
+
+Dollar figures show cents and percentages show one decimal place. A rounded
+tie has no sign. With no buys the table shows $0.00 for each ending value
+and a dash for undefined returns and gaps.
+
+The footer separately reports the fraction of the 500 random samples with a
+**strictly higher arithmetic average purchase price** than the crossing buys.
+Fees, taxes, slippage and currency movements are excluded. The adjusted
+prices already account for dividends.
 
 ## Notifications and diagnostics
 

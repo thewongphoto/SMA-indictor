@@ -1,13 +1,14 @@
 # Release history
 
-Current Crosspoints Android source is **0.21.1**, with Android release tag
-**apk-v0.21.1**. The iPhone web source is **0.21.0**.
+Current Crosspoints Android source is **0.22.0**, with Android release tag
+**apk-v0.22.0**. The iPhone web source is **0.22.0**.
 A tag or source commit does not prove native compilation passed.
 Check the [Android workflow](https://github.com/thewongphoto/SMA-indictor/actions/workflows/android-debug.yml)
 for the run matching the desired tag and its downloadable artifact.
 
 | Version | Changes retained in the current app |
 | --- | --- |
+| Android and iPhone web 0.22.0 | Backtest and the guided example show all three ending values and returns alongside dollar and percentage gaps against crossings. Equal budgets, dates and the separate random price statistic remain visible. No change to signup, saved lines, alerts or investment rules. |
 | Android 0.21.1 | Builds the 0.21.0 phone changes with Ubuntu's signed Ant package and stable SDK Build Tools 35.0.0. This avoids the unavailable Apache archive and a malformed preview SDK package name. The signing identity and iPhone app are unchanged. |
 | Android and iPhone web 0.21.0 | Blocks saving a result after its target changes. Shows dated prices, cached data and alert readiness. Uses dashed previews and compares the requested and historical crossing rates. Retries the selected security directly, fits all chart ranges on small phones and offers Undo and an archive link from empty Home. |
 | Android 0.20.2 / iPhone web 0.20.1 | The post-save drawer puts Edit beside each SMA name and above the push toggle and opens the existing rename and colour editor. Chart inspection shows the exact daily close and every plotted SMA value, omitting hidden lines. |

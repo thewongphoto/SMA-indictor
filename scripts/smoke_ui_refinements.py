@@ -68,6 +68,9 @@ class RefinementSmoke(MobileYahooSmoke):
         (review/'reference.json').write_text(json.dumps(dict(target=4,period=ui.model.result.period,
             horizon=ui.backtest_period.text,price=ui.detail_price.text,
             ending_values=[ui.backtest_values[k].text for k in ('crossings','dca','random')],
+            returns=[label.text for label in ui.backtest_returns.values()],
+            gaps=[label.text for label in ui.backtest_gaps.values()],
+            relative=[label.text for label in ui.backtest_differences.values()],
             intro=True,status=True,chart=True,ranges=True,history=True,signals=True,
             backtest=True,gains=True,random_stat=True,crossing_list=True)))
         yield from self.frames()
@@ -108,6 +111,26 @@ class RefinementSmoke(MobileYahooSmoke):
             assert "positive number of years" in ui.guide_values.text
             ui.guide_backtest_period._dropdown.select("Max")
         assert len(self.client.calls)==calls and original_model.dataset.counter=="UNSELECTED"
+        # The 337-day example gains money in every row, yet both alternatives lag.
+        ui.guide_target._dropdown.select("12 / year")
+        ui.on_detail_optimize()
+        yield lambda:not ui.busy
+        ui.guide_backtest_period._dropdown.select("1Y")
+        assert ui.guide_lesson.result.period == 337
+        assert ui.backtest_heading.text == "$500 invested per strategy"
+        assert [v.text for v in ui.backtest_values.values()] == ["$533.65", "$508.70", "$524.58"]
+        assert [v.text for v in ui.backtest_returns.values()] == ["+6.7%", "+1.7%", "+4.9%"]
+        assert ui.backtest_baseline.text == "Baseline"
+        assert [v.text for v in ui.backtest_gaps.values()] == ["−$24.95", "−$9.07"]
+        assert [v.text for v in ui.backtest_differences.values()] == ["−4.7%", "−1.7%"]
+        for width in (320, 390):
+            Window.size=(width,844)
+            yield from self.frames()
+            self.capture(f"comparison-{width}",ui.table_panel)
+            for value in (*ui.backtest_values.values(), *ui.backtest_gaps.values()):
+                assert value.texture_size[1] <= value.height + 1
+        Window.size=(440,920)
+        ui.guide_backtest_period._dropdown.select("Max")
         ui.guide_target._dropdown.select("6 / year")
         ui.on_detail_optimize()
         yield lambda:not ui.busy
@@ -117,7 +140,7 @@ class RefinementSmoke(MobileYahooSmoke):
         assert ui.guide_gestures.parent is ui.plot_panel
         assert ui.detail_signals.parent is ui.content and ui.table_panel.parent is ui.content
         assert all(v.text.startswith('$') for v in ui.backtest_values.values())
-        assert all('gain' in v.text or 'loss' in v.text or 'change' in v.text for v in ui.backtest_gains.values())
+        assert all(v.text.endswith('%') for v in ui.backtest_returns.values())
         assert 'random samples' in ui.backtest_note.text
         assert ui.save_button.disabled and ui.save_button.opacity==0
         before_lines=original_model.store.list_all_lines()
@@ -219,24 +242,26 @@ class RefinementSmoke(MobileYahooSmoke):
         self.checked("the theme-native search-plus opens Choose a security; Saved SMAs has no hamburger")
         ui.backtest_period._dropdown.select("3Y")
         report=ui.backtest_report
-        assert f"${report.crossings.invested:,.0f} contributed" in ui.backtest_gains["crossings"].text
+        assert ui.backtest_heading.text == f"${report.crossings.invested:,.0f} invested per strategy"
         assert ui.backtest_contribution.text.startswith(f"{len(report.crossings.indices)} buys each · ")
         assert ui.backtest_unit.text=="$100 per buy"
-        assert ui.backtest_gain.text==f"{report.crossings.return_percent:+.1f}% on contributions"
-        assert all("vs crossings" in label.text for label in ui.backtest_differences.values())
+        assert ui.backtest_returns["crossings"].text == f"{report.crossings.return_percent:+.1f}%".replace("-", "−")
+        assert all(label.text.endswith("%") for label in ui.backtest_differences.values())
         yield from self.frames()
         self.capture("backtesting",ui.table_panel)
         loss=replace(report,crossings=replace(report.crossings,ending_value=report.crossings.invested*.9))
         with patch("sma_analyzer.app.compare_investments",return_value=loss):
             ui._refresh_backtest()
-        assert ui.backtest_gain.text=="-10.0% on contributions" and "loss on" in ui.backtest_gains["crossings"].text
+        assert ui.backtest_returns["crossings"].text == "−10.0%"
+        assert ui.backtest_gaps["dca"].text.startswith("+$")
         original=ui.model.result
         ui.model.result=replace(original,events=())
         ui._refresh_backtest()
-        assert ui.backtest_gain.text=="N/A"
+        assert all(v.text == "—" for v in ui.backtest_returns.values())
+        assert all(v.text == "—" for v in ui.backtest_gaps.values())
         ui.model.result=original
         ui._refresh_backtest()
-        self.checked("backtest card (design 2b): chips, buys/date summary, contributed gains, bars and separate B/C comparisons")
+        self.checked("backtest shows returns, ending values and signed gaps across presets, losses and no purchases")
         for page in ui.pages:
             texts=[w.text.lower() for w in ui.pages[page].walk() if isinstance(w,(Label,TextInput))]
             assert not any("yahoo" in text or "simulat" in text for text in texts),page

@@ -1,6 +1,6 @@
 # Android release checklist
 
-Current source: **0.21.1**. Automatically publish completed, validated Android
+Current source: **0.22.0**. Automatically publish completed, validated Android
 changes unless the user asks to hold them. Native iOS releases are paused.
 For web-only changes use the [platform release guide](PLATFORM_RELEASES.md):
 keep the native version unchanged and push main without an `apk-v` tag. Before
@@ -66,8 +66,8 @@ APT signature or TLS verification to work around a mirror/network failure.
 | Saved lines editor | New target signals per year precedes Saved lines. After Save, Edit is beside each name and above the push switch. Done applies the chosen name and colour; Cancel returns to the drawer and discards the draft. |
 | Chart inspector | Inspect a trading day with several lines visible. The readout gives the daily close and a value for each visible SMA. Hide the selected line and check that its value disappears. |
 | Chart | Open strokes reach the final QQQ picker and D05.SI Max sessions without diagonal artifacts. VOO strokes remain opaque when the date change requires recalculation. Check pinch, EOD inspection and readable dates. |
-| Backtest/guide | Independent horizons, Custom input, contribution/ending comparisons, VOO default 4/year and Max. |
-| Full guide | Intro/Finish, price/status, chart/ranges, signals/history, full comparison bars/gains/random statistic and crossing list match the web reference. Finish/Back/late completion preserve original analysis and alert settings. |
+| Backtest/guide | Independent horizons, Custom input, ending values, own returns and gaps against crossings, including zero buys, VOO default 4/year and Max. |
+| Full guide | Intro/Finish, price/status, chart/ranges, signals/history, comparison table, random statistic and crossing list match the web reference. Finish/Back/late completion preserve original analysis and alert settings. |
 | Sheets/navigation | Settings top-right; archive/help/saved drawer animation; Back dismisses editor/sheet before page navigation. |
 | Persistence | Restart and offline saved View retain data; explicit market-cache clear keeps saved parameters. |
 | Notifications | All three types, manual test, bound-service background test and four SGT schedules; disabled settings respected. |

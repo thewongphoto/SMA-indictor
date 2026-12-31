@@ -129,6 +129,8 @@ def main():
                 page.get_by_role('button',name='Apple Inc.').click();page.get_by_role('button',name='Local research').click()
                 page.locator('.backtest').get_by_role('button',name='1Y',exact=True).click()
                 expect(page.locator('.backtest-summary')).to_contain_text(span,timeout=120000)
+                expect(page.locator('.backtest-row th small').first).to_have_text('Local research')
+                expect(page.locator('.backtest-gap strong')).to_have_count(2)
                 page.screenshot(path=str(OUT/'offline-calculation.png'))
                 context.set_offline(False)
                 page.get_by_role('button',name='Home',exact=True).click();page.get_by_role('button',name='Local research').click()

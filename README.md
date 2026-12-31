@@ -11,11 +11,15 @@ plots dividend/split-adjusted closes and compares three investment strategies.
 
 | Platform | Current status |
 | --- | --- |
-| Android | Signed release APK distribution through GitHub Actions. Source version **0.21.1**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
+| Android | Signed release APK distribution through GitHub Actions. Source version **0.22.0**. The branded startup hands off to Home or the first-open welcome as soon as the app renders. |
 | Mac / desktop | Active Kivy app with real data and persistent local storage. |
-| iPhone web | Version **0.21.0**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
+| iPhone web | Version **0.22.0**. Local Python/saved data in Safari/Home Screen; Vercel + Supabase enables scheduled Web Push. Native releases remain paused. |
 
-In 0.21.0, Charts compares the target with the historical crossing rate and
+In 0.22.0, Backtest shows each strategy's ending value and return alongside
+its dollar and percentage difference from buying at upward crossings.
+See the [backtest review](docs/PLATFORM_RELEASES.md#android-and-iphone-web-0220).
+
+Charts compares the target with the historical crossing rate and
 marks unsaved lines with dashes. Home shows the price date, highlights cached
 quotes and offers Undo after archiving. Alert labels explain the next setup step.
 See the [phone review](docs/PLATFORM_RELEASES.md#android-and-iphone-web-0210).
@@ -67,11 +71,11 @@ shared dark/teal design, Manrope typography and platform adaptations.
   arrows; a pinched view shows actual endpoint dates. Android draws complete
   price and SMA strokes on long charts and keeps them opaque during date edits.
 - Backtesting compares crossing entries, equal-period DCA and the representative
-  result of 500 random samples. It shows contributions, ending values and the
-  requested comparisons. [Exact rules](APP_SUMMARY.md).
+  result of 500 random samples. All three invest the same amount. The table
+  distinguishes a gain on the investment from an advantage over crossings. [Exact rules](APP_SUMMARY.md).
 - The live guided example uses Vanguard S&P 500 ETF (VOO), initially 4/year and
   Max. Android reuses the full Charts screen, including the price/status, history
-  controls, comparison bars/gains and crossing list, matching the web guide.
+  controls, comparison table and crossing list, matching the web guide.
   Finish restores the original analysis without changing saved lines or alerts. The upward-crossing app logo draws continuously during optimization;
   Back/Escape cancels and cached targets open immediately.
 - Android has three phone signal types, daily scheduled checks and background

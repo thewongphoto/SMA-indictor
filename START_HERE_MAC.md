@@ -1,6 +1,6 @@
 # Start here on a Mac
 
-This runs the current **0.21.1 Crosspoints desktop app** with real Yahoo daily
+This runs the current **0.22.0 Crosspoints desktop app** with real Yahoo daily
 data. For iPhone, read the
 [Vercel/PWA guide](docs/PRIVATE_IPHONE_INSTALLATION.md).
 

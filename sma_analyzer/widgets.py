@@ -506,28 +506,25 @@ class RangeSelector(ChipSelector):
             start += columns
 
 
-class ShareBar(Widget):
-    """A 6 dp rounded track with a filled share (0..1), as in design 2b."""
-    share = NumericProperty(0)
-    fill = ListProperty(list(theme.ACCENT))
+class StrategyHelp(ButtonBehavior, BoxLayout):
+    """The strategy name and its info symbol share one touch target."""
 
-    def __init__(self, **kwargs):
-        kwargs.setdefault("size_hint_y", None)
-        kwargs.setdefault("height", dp(6))
-        super().__init__(**kwargs)
-        self.bind(pos=self._paint, size=self._paint, share=self._paint, fill=self._paint)
-        self._paint()
 
-    def _paint(self, *_):
-        self.canvas.clear()
-        radius = [self.height/2]
-        with self.canvas:
-            Color(*theme.CONTROL)
-            RoundedRectangle(pos=self.pos, size=self.size, radius=radius)
-            share = max(0.0, min(1.0, float(self.share or 0)))
-            if share > 0:
-                Color(*self.fill)
-                RoundedRectangle(pos=self.pos, size=(max(self.height, self.width*share), self.height), radius=radius)
+class BacktestNumber(Label):
+    """Keep each figure on one right-aligned line, including long dollar amounts."""
+    def __init__(self, size, **kwargs):
+        self.preferred_size = sp(size)
+        super().__init__(text="—", size_hint_y=None, height=sp(size + 5),
+                         halign="right", valign="middle", **kwargs)
+        self.bind(text=self._fit, width=self._fit)
+        self._fit()
+
+    def _fit(self, *_):
+        width = max(1, self.width)
+        measure = CoreLabel(font_name=self.font_name, font_size=self.preferred_size, bold=self.bold)
+        required = measure.get_extents(self.text)[0] + dp(2)
+        self.font_size = self.preferred_size * min(1, width / required)
+        self.text_size = (width, self.height)
 
 
 class Pill(Label):
